@@ -1,0 +1,147 @@
+{
+  "preset:airhorn.mp3": {
+    "tags": [
+      "kermis",
+      "effects"
+    ],
+    "volumeScale": 0.6,
+    "trimStartSec": 0.2
+  },
+  "preset:alweer-een-winnaar.mp3": {
+    "tags": [
+      "voice",
+      "kermis"
+    ]
+  },
+  "preset:attention.mp3": {
+    "tags": [
+      "alert"
+    ],
+    "trimStartSec": 0.5,
+    "trimEndSec": 0.5
+  },
+  "preset:biem.mp3": {
+    "tags": [
+      "effects"
+    ],
+    "trimStartSec": 0.3
+  },
+  "preset:jbl-connected-sound.mp3": {
+    "tags": [
+      "sfx",
+      "device"
+    ]
+  },
+  "preset:kamelenrace.mp3": {
+    "tags": [
+      "voice",
+      "kermis"
+    ]
+  },
+  "preset:kermis-toeter.mp3": {
+    "tags": [
+      "kermis",
+      "effects"
+    ]
+  },
+  "preset:koop-uw-kaartjes.mp3": {
+    "tags": [
+      "voice",
+      "kermis"
+    ]
+  },
+  "preset:oh-lalaa.mp3": {
+    "tags": [
+      "voice",
+      "kermis"
+    ]
+  },
+  "preset:oke-lets-go-kermis.mp3": {
+    "tags": [
+      "voice",
+      "kermis"
+    ]
+  },
+  "preset:slack-huddle.mp3": {
+    "tags": [
+      "office"
+    ]
+  },
+  "preset:slack-message.mp3": {
+    "tags": [
+      "office"
+    ]
+  },
+  "preset:teams.mp3": {
+    "tags": [
+      "office"
+    ]
+  },
+  "preset:mlom.mp3": {
+    "tags": [
+      "mario"
+    ]
+  },
+  "preset:lil-john-yeah.mp3": {
+    "tags": [
+      "office",
+      "voice"
+    ]
+  },
+  "preset:botsautos-blieb.mp3": {
+    "tags": [
+      "kermis"
+    ]
+  },
+  "preset:chicken.mp3": {
+    "tags": [
+      "mario"
+    ]
+  },
+  "preset:yoshi.mp3": {
+    "tags": [
+      "mario"
+    ]
+  },
+  "preset:waluigi.mp3": {
+    "tags": [
+      "mario"
+    ]
+  },
+  "preset:air-horn-single.mp3": {
+    "tags": [
+      "effects",
+      "kermis"
+    ]
+  },
+  "preset:goofy-spring.mp3": {
+    "tags": [
+      "voice"
+    ],
+    "trimEndSec": 0.4
+  },
+  "preset:cleeng.mp3": {
+    "tags": [
+      "effects"
+    ],
+    "volumeScale": 0.1
+  },
+  "preset:goofy.mp3": {
+    "tags": [
+      "voice"
+    ]
+  },
+  "preset:romig.mp3": {
+    "tags": [
+      "voice",
+      "meme"
+    ]
+  },
+  "preset:wait-a-minute-who-are-you.mp3": {
+    "tags": [
+      "meme"
+    ],
+    "trimStartSec": 2.6,
+    "trimEndSec": 0.3
+  }
+}

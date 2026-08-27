@@ -1,0 +1,22 @@
+{
+  "name": "sonos-box",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Carnival soundboard for Sonos overlays",
+  "workspaces": [
+    "bridge",
+    "web"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w bridge & npm run dev -w web",
+    "dev:bridge": "npm run dev -w bridge",
+    "dev:web": "npm run dev -w web",
+    "build": "npm run build -w web && npm run build -w bridge",
+    "start": "npm run start -w bridge",
+    "hash-password": "npm run hash-password -w bridge",
+    "package:app": "bash infra/package-app.sh"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

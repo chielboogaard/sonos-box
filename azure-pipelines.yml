@@ -1,0 +1,87 @@
+# Azure DevOps CI/CD for Sonos Carnival Soundboard
+#
+# Before first run, set pipeline variables (Pipelines → Edit → Variables)
+# or replace the placeholders below:
+#   azureSubscription  — Azure Resource Manager service connection name
+#   webAppName         — App Service name
+#   resourceGroupName  — resource group (optional, for AzureWebApp@1)
+#
+# App Service application settings (Portal → Configuration):
+#   DATA_DIR=/home/data/sounds
+#   SESSION_SECRET=<long random>
+#   OWNER_USERNAME / OWNER_PASSWORD  (first boot only, then remove password)
+#   COOKIE_SECURE=true
+#   WEBSITE_NODE_DEFAULT_VERSION=~20
+# Startup Command: bash startup.sh
+#   (or: DATA_DIR=/home/data/sounds node bridge/dist/index.js)
+
+trigger:
+  branches:
+    include:
+      - main
+      - master
+
+pr:
+  branches:
+    include:
+      - main
+      - master
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  nodeVersion: "20.x"
+  # Set these as Pipeline variables (or a variable group), not in the YAML:
+  #   AZURE_SERVICE_CONNECTION  — Azure Resource Manager service connection name
+  #   WEB_APP_NAME              — App Service name
+
+stages:
+  - stage: Build
+    displayName: Build package
+    jobs:
+      - job: Build
+        displayName: npm build + zip
+        steps:
+          - checkout: self
+            clean: true
+
+          - task: NodeTool@0
+            displayName: Use Node.js
+            inputs:
+              versionSpec: "$(nodeVersion)"
+
+          - script: |
+              set -euo pipefail
+              chmod +x infra/package-app.sh
+              ./infra/package-app.sh
+            displayName: Build and package App Service zip
+
+          - publish: drop/sonos-box.zip
+            artifact: drop
+            displayName: Publish deploy artifact
+
+  - stage: Deploy
+    displayName: Deploy to Azure App Service
+    dependsOn: Build
+    condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+    jobs:
+      - deployment: DeployWebApp
+        displayName: Deploy zip
+        environment: sonos-box-prod
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: drop
+
+                - task: AzureWebApp@1
+                  displayName: Azure App Service deploy
+                  inputs:
+                    azureSubscription: $(AZURE_SERVICE_CONNECTION)
+                    appType: webAppLinux
+                    appName: $(WEB_APP_NAME)
+                    package: "$(Pipeline.Workspace)/drop/sonos-box.zip"
+                    # Runtime data lives in DATA_DIR=/home/data/sounds (outside wwwroot)
+                    startUpCommand: "bash startup.sh"
