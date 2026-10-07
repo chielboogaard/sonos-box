@@ -1777,7 +1777,10 @@ export default function App() {
                   data-pad-id={sound.id}
                   className={`pad${activeId === sound.id ? " playing" : ""}${previewId === sound.id ? " previewing" : ""}${padMenuId === sound.id ? " menu-open" : ""}`}
                 >
-                  {!publicBoard && (
+                  {/* Keep menu-row spacer on public board so pad grid rows stay aligned */}
+                  {publicBoard ? (
+                    <div className="pad-menu-anchor" aria-hidden />
+                  ) : (
                     <div className="pad-menu-anchor">
                       <button
                         type="button"

@@ -569,6 +569,7 @@ select:focus {
 }
 
 .pad-tags {
+  grid-area: tags;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -815,13 +816,21 @@ select:focus {
   padding: 0;
   text-align: center;
   display: grid;
+  grid-template-columns: 1fr;
   grid-template-rows: 1.7rem 94px 2.6em 1em 3.2rem;
+  grid-template-areas:
+    "menu"
+    "button"
+    "name"
+    "live"
+    "tags";
   align-items: start;
   justify-items: center;
   gap: 0.3rem;
 }
 
 .pad-menu-anchor {
+  grid-area: menu;
   position: relative;
   z-index: 5;
   justify-self: end;
@@ -913,7 +922,9 @@ select:focus {
 
 /* MyInstants stack: color circle under sprite button, shadow sets box size */
 .pad-button-wrap {
+  grid-area: button;
   position: relative;
+  z-index: 2;
   width: 94px;
   height: 94px;
   margin: 0;
@@ -1005,6 +1016,9 @@ select:focus {
 }
 
 .pad-name {
+  grid-area: name;
+  position: relative;
+  z-index: 3;
   font-family: "Schibsted Grotesk", sans-serif;
   font-weight: 500;
   font-size: 0.92rem;
@@ -1029,6 +1043,7 @@ select:focus {
 }
 
 .pad-live {
+  grid-area: live;
   display: block;
   font-family: "IBM Plex Mono", monospace;
   font-size: 0.68rem;
