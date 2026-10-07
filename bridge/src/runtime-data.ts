@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 import { config } from "./config.js";
 
 type MetaFile = Record<string, unknown>;
@@ -51,6 +52,37 @@ export function ensureRuntimeData(): void {
         "utf8",
       );
       console.log("Merged new preset seed entries into meta.json");
+    }
+  }
+
+  // Move legacy DATA_DIR uploads into the git-tracked sounds/uploads folder
+  if (
+    fs.existsSync(config.legacyUploadsDir) &&
+    config.legacyUploadsDir !== config.uploadsDir
+  ) {
+    for (const file of fs.readdirSync(config.legacyUploadsDir)) {
+      if (file.startsWith(".")) continue;
+      const from = path.join(config.legacyUploadsDir, file);
+      const to = path.join(config.uploadsDir, file);
+      if (fs.statSync(from).isFile() && !fs.existsSync(to)) {
+        fs.copyFileSync(from, to);
+        console.log(`Migrated upload ${file} → sounds/uploads`);
+      }
+    }
+    const dataMeta = readJsonObject(config.soundsMetaPath) ?? {};
+    const uploadKeys = Object.fromEntries(
+      Object.entries(dataMeta).filter(([k]) => k.startsWith("upload:")),
+    );
+    if (
+      Object.keys(uploadKeys).length > 0 &&
+      !fs.existsSync(config.uploadsMetaPath)
+    ) {
+      fs.writeFileSync(
+        config.uploadsMetaPath,
+        `${JSON.stringify(uploadKeys, null, 2)}\n`,
+        "utf8",
+      );
+      console.log(`Wrote ${config.uploadsMetaPath} from local meta`);
     }
   }
 

@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type FormEvent,
 } from "react";
 import {
@@ -70,6 +71,13 @@ function volumeCeiling(user: AuthUser | null): number {
   return user.maxVolume;
 }
 
+const PUBLIC_GUEST: AuthUser = {
+  username: "guest",
+  role: "user",
+  maxVolume: null,
+  soundboardEnabled: true,
+};
+
 function BrandLockup({ product = "Sonos Soundboard" }: { product?: string }) {
   return (
     <div className="brand-lockup">
@@ -88,14 +96,96 @@ function BrandLockup({ product = "Sonos Soundboard" }: { product?: string }) {
   );
 }
 
-/** MyInstants-style face color — Hypersolid orange for every pad. */
-function padColor(_sound: Sound): string {
-  return "#ff7b00";
+const DEFAULT_PAD_COLOR = "#ff7b00";
+
+/** Distinct, similarly bright faces so each tag reads on the button. */
+const TAG_COLORS = [
+  "#ff7b00",
+  "#e23b4a",
+  "#3b82f6",
+  "#22c55e",
+  "#a855f7",
+  "#f5c542",
+  "#14b8a6",
+  "#f472b6",
+  "#6366f1",
+  "#84cc16",
+  "#fb7185",
+  "#06b6d4",
+  "#f97316",
+  "#8b5cf6",
+  "#10b981",
+  "#eab308",
+];
+
+function hashTag(tag: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < tag.length; i++) {
+    hash ^= tag.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function tagColor(tag: string): string {
+  return TAG_COLORS[hashTag(tag) % TAG_COLORS.length] ?? DEFAULT_PAD_COLOR;
+}
+
+function tagInk(hex: string): string {
+  const n = Number.parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  const y = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  return y > 0.62 ? "#1c1a1f" : "#fff";
+}
+
+function tagChipProps(
+  tag: string,
+  opts?: { active?: boolean; extra?: string },
+): { className: string; style: CSSProperties } {
+  const color = tagColor(tag);
+  const extra = opts?.extra ? ` ${opts.extra}` : "";
+  if (opts?.active) {
+    return {
+      className: `tag-chip toned active${extra}`,
+      style: { background: color, borderColor: color, color: tagInk(color) },
+    };
+  }
+  return {
+    className: `tag-chip toned${extra}`,
+    style: { borderColor: color, color },
+  };
+}
+
+/** One tag is a solid face; several tags blend left-to-right. */
+function padFace(tags: string[]): string {
+  const colors = tags.map(tagColor);
+  if (colors.length === 0) return DEFAULT_PAD_COLOR;
+  if (colors.length === 1) return colors[0]!;
+  const stops = colors
+    .map((color, i) => `${color} ${(i / (colors.length - 1)) * 100}%`)
+    .join(", ");
+  return `linear-gradient(135deg, ${stops})`;
+}
+
+function padGlow(tags: string[]): string {
+  return tags.length > 0 ? tagColor(tags[0]!) : DEFAULT_PAD_COLOR;
+}
+
+function nameFromFile(file: File): string {
+  return file.name
+    .replace(/\.[^.]+$/, "")
+    .replace(/[-_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 64);
 }
 
 export default function App() {
   const [booting, setBooting] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [publicBoard, setPublicBoard] = useState(false);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [sounds, setSounds] = useState<Sound[]>([]);
   const [roomId, setRoomId] = useState("");
@@ -116,10 +206,17 @@ export default function App() {
   const [sourceTab, setSourceTab] = useState<SourceTab>("all");
   const [mainTab, setMainTab] = useState<MainTab>("board");
   const [activeTag, setActiveTag] = useState<TagFilter>(null);
+  const [nameQuery, setNameQuery] = useState("");
   const [catalogTags, setCatalogTags] = useState<string[]>([]);
   const [newCatalogTag, setNewCatalogTag] = useState("");
   const [catalogBusy, setCatalogBusy] = useState(false);
+  const [deletingTag, setDeletingTag] = useState<string | null>(null);
   const [uploadTags, setUploadTags] = useState("");
+  const [uploadName, setUploadName] = useState("");
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const uploadNameTouched = useRef(false);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const [editingTagsId, setEditingTagsId] = useState<string | null>(null);
   const [draftTags, setDraftTags] = useState<string[]>([]);
   const [draftName, setDraftName] = useState("");
@@ -205,13 +302,21 @@ export default function App() {
   }, [sounds, sourceTab]);
 
   const visibleSounds = useMemo(() => {
+    const query = nameQuery.trim().toLowerCase();
     return sounds.filter((s) => {
       if (sourceTab !== "all" && s.source !== sourceTab) return false;
-      if (activeTag === NO_TAGS_FILTER) return (s.tags ?? []).length === 0;
-      if (activeTag && !(s.tags ?? []).includes(activeTag)) return false;
+      if (activeTag === NO_TAGS_FILTER && (s.tags ?? []).length > 0) return false;
+      if (
+        activeTag &&
+        activeTag !== NO_TAGS_FILTER &&
+        !(s.tags ?? []).includes(activeTag)
+      ) {
+        return false;
+      }
+      if (query && !s.name.toLowerCase().includes(query)) return false;
       return true;
     });
-  }, [sounds, sourceTab, activeTag]);
+  }, [sounds, sourceTab, activeTag, nameQuery]);
 
   useEffect(() => {
     if (
@@ -269,12 +374,18 @@ export default function App() {
     );
   }, []);
 
-  const refreshBoard = useCallback(async () => {
-    const [roomsRes, soundsRes] = await Promise.all([
-      api.rooms(),
-      api.sounds(),
-    ]);
-    setRooms(roomsRes.rooms);
+  const refreshBoard = useCallback(async (opts?: { refreshRooms?: boolean }) => {
+    if (opts?.refreshRooms) {
+      const [roomsRes, soundsRes] = await Promise.all([
+        api.rooms({ refresh: true }),
+        api.sounds(),
+      ]);
+      setRooms(roomsRes.rooms);
+      setSounds(soundsRes.sounds);
+      if (soundsRes.tags) setCatalogTags(soundsRes.tags);
+      return;
+    }
+    const soundsRes = await api.sounds();
     setSounds(soundsRes.sounds);
     if (soundsRes.tags) setCatalogTags(soundsRes.tags);
   }, []);
@@ -294,17 +405,43 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    api
-      .me()
-      .then(async (me) => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const health = await api.health();
+        if (cancelled) return;
+        if (health.publicSoundboard) {
+          setPublicBoard(true);
+          setUser(PUBLIC_GUEST);
+          const soundsRes = await api.sounds();
+          if (cancelled) return;
+          setSounds(soundsRes.sounds);
+          if (soundsRes.tags) setCatalogTags(soundsRes.tags);
+          return;
+        }
+        const me = await api.me();
+        if (cancelled) return;
         applyUser(me);
-        await refreshBoard();
+        const [roomsRes, soundsRes] = await Promise.all([
+          api.rooms(),
+          api.sounds(),
+        ]);
+        if (cancelled) return;
+        setRooms(roomsRes.rooms);
+        setSounds(soundsRes.sounds);
+        if (soundsRes.tags) setCatalogTags(soundsRes.tags);
         if (canEditSounds(me)) await refreshSchedules();
         if (isOwner(me)) await refreshUsers();
-      })
-      .catch(() => setUser(null))
-      .finally(() => setBooting(false));
-  }, [applyUser, refreshBoard, refreshSchedules, refreshUsers]);
+      } catch {
+        if (!cancelled) setUser(null);
+      } finally {
+        if (!cancelled) setBooting(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [applyUser, refreshSchedules, refreshUsers]);
 
   useEffect(() => {
     if (!user) return;
@@ -349,16 +486,51 @@ export default function App() {
   }, [padMenuId]);
 
   useEffect(() => {
-    if (!user) {
+    if (!user || publicBoard) {
       setNowPlaying(null);
       return;
     }
-    void refreshNowPlaying();
-    const id = window.setInterval(() => {
+    if (rooms.length === 0) {
+      setNowPlaying(null);
+      return;
+    }
+    let cancelled = false;
+    const tick = () => {
+      if (cancelled) return;
+      if (document.visibilityState === "hidden") return;
       void refreshNowPlaying();
-    }, 3500);
-    return () => window.clearInterval(id);
-  }, [user, refreshNowPlaying]);
+    };
+    tick();
+    const id = window.setInterval(tick, 5000);
+    const onVis = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [user, refreshNowPlaying, rooms.length, publicBoard]);
+
+  // Pick up speakers if discovery finishes after login (LAN). No-op on Azure.
+  useEffect(() => {
+    if (!user || publicBoard || rooms.length > 0) return;
+    let cancelled = false;
+    const id = window.setInterval(() => {
+      if (cancelled || document.visibilityState === "hidden") return;
+      void api
+        .rooms()
+        .then((res) => {
+          if (!cancelled && res.rooms.length > 0) setRooms(res.rooms);
+        })
+        .catch(() => undefined);
+    }, 8000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [user, rooms.length]);
 
   useEffect(() => {
     return () => {
@@ -374,10 +546,20 @@ export default function App() {
     try {
       const me = await api.login(loginUser.trim(), loginPass);
       applyUser(me);
-      await refreshBoard();
-      if (canEditSounds(me)) await refreshSchedules();
-      if (isOwner(me)) await refreshUsers();
       showToast("ok", `Welcome, ${me.username}`);
+      // Don't treat post-login fetches as credential failure (Sonos/schedules can fail on LAN).
+      try {
+        await refreshBoard();
+        if (canEditSounds(me)) await refreshSchedules();
+        if (isOwner(me)) await refreshUsers();
+      } catch (err) {
+        showToast(
+          "error",
+          err instanceof Error
+            ? `Signed in, but load failed: ${err.message}`
+            : "Signed in, but board data failed to load",
+        );
+      }
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : "Login failed");
     } finally {
@@ -559,20 +741,37 @@ export default function App() {
     });
   }
 
-  async function onUpload(file: File | null) {
+  function onChooseUpload(file: File | null) {
+    setUploadFile(file);
     if (!file) return;
+    if (!uploadNameTouched.current) setUploadName(nameFromFile(file));
+  }
+
+  async function onUpload() {
+    if (!uploadFile || uploadBusy) return;
+    setUploadBusy(true);
     try {
-      const { sound } = await api.upload(file, uploadTags);
+      const { sound } = await api.upload(uploadFile, {
+        tags: uploadTags,
+        name: uploadName,
+      });
       setSounds((prev) =>
         [...prev.filter((s) => s.id !== sound.id), sound].sort((a, b) =>
           a.name.localeCompare(b.name),
         ),
       );
       setUploadTags("");
+      setUploadName("");
+      setUploadFile(null);
+      uploadNameTouched.current = false;
+      if (uploadInputRef.current) uploadInputRef.current.value = "";
       setSourceTab("upload");
+      setMainTab("board");
       showToast("ok", `Uploaded ${sound.name}`);
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setUploadBusy(false);
     }
   }
 
@@ -677,6 +876,37 @@ export default function App() {
       );
     } finally {
       setCatalogBusy(false);
+    }
+  }
+
+  async function onDeleteTag(tag: string) {
+    const used = sounds.filter((s) => (s.tags ?? []).includes(tag)).length;
+    const detail =
+      used > 0
+        ? ` It will be removed from ${used} sound${used === 1 ? "" : "s"}.`
+        : "";
+    if (!window.confirm(`Delete the tag “${tag}”?${detail}`)) return;
+    setDeletingTag(tag);
+    try {
+      const res = await api.deleteCatalogTag(tag);
+      setCatalogTags(res.tags);
+      setSounds(
+        [...res.sounds].sort((a, b) => a.name.localeCompare(b.name)),
+      );
+      setActiveTag((prev) => (prev === tag ? null : prev));
+      setDraftTags((prev) => prev.filter((t) => t !== tag));
+      const cleared =
+        res.removedFromSounds > 0
+          ? ` and ${res.removedFromSounds} sound${res.removedFromSounds === 1 ? "" : "s"}`
+          : "";
+      showToast("ok", `Deleted tag “${tag}”${cleared}`);
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Could not delete tag",
+      );
+    } finally {
+      setDeletingTag(null);
     }
   }
 
@@ -1038,6 +1268,8 @@ export default function App() {
     );
   }
 
+  const sonosLive = !publicBoard && rooms.length > 0;
+
   const statusText =
     status.kind === "sending"
       ? `Sending “${status.name}”…`
@@ -1045,9 +1277,11 @@ export default function App() {
         ? `Playing “${status.name}” on ${status.room}`
         : status.kind === "error"
           ? status.message
-          : rooms.length === 0
-            ? "No Sonos speakers discovered yet. Are you on the same Wi‑Fi as the bridge?"
-            : `${rooms.length} room${rooms.length === 1 ? "" : "s"} ready · audioClip overlay · Spotify stays on`;
+          : publicBoard
+            ? "Tap a pad to play in this browser"
+            : !sonosLive
+            ? "Browser soundboard · tap a pad to hear it here (no Sonos on this network)"
+            : `${rooms.length} room${rooms.length === 1 ? "" : "s"} ready · pad = Sonos overlay · Preview in ···`;
 
   return (
     <div className="app-shell">
@@ -1055,58 +1289,75 @@ export default function App() {
         <div>
           <BrandLockup />
           <p className="meta">
-            Signed in as {user.username}
-            {` · ${roleLabel(user.role)}`}
-            {!user.soundboardEnabled ? " · soundboard off" : ""}
-            {user.maxVolume != null ? ` · max vol ${user.maxVolume}` : ""}
+            {publicBoard
+              ? "Public soundboard · play in this browser"
+              : `Signed in as ${user.username} · ${roleLabel(user.role)}${
+                  !user.soundboardEnabled ? " · soundboard off" : ""
+                }${user.maxVolume != null ? ` · max vol ${user.maxVolume}` : ""}`}
           </p>
         </div>
         <div className="controls">
-          <label>
-            Target room
-            <select
-              value={roomId}
-              onChange={(e) => setRoomId(e.target.value)}
+          {sonosLive && (
+            <label>
+              Target room
+              <select
+                value={roomId}
+                onChange={(e) => setRoomId(e.target.value)}
+              >
+                <option value="">All rooms</option>
+                {rooms.map((room) => (
+                  <option key={room.id} value={room.id}>
+                    {room.name}
+                    {room.players && room.players.length > 1
+                      ? ` (${room.players.length} speakers)`
+                      : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {sonosLive && (
+            <label className="volume-label">
+              Blast vol {blastVolume}
+              {user.maxVolume != null ? ` / ${user.maxVolume}` : ""}
+              <input
+                type="range"
+                min={1}
+                max={maxBlast}
+                value={Math.min(blastVolume, maxBlast)}
+                onChange={(e) => {
+                  const next = Math.min(maxBlast, Number(e.target.value));
+                  setBlastVolume(next);
+                  localStorage.setItem(
+                    `carnival.blastVolume.${user.username}`,
+                    String(next),
+                  );
+                }}
+              />
+            </label>
+          )}
+          {!publicBoard && (
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => void refreshBoard({ refreshRooms: true })}
             >
-              <option value="">All rooms</option>
-              {rooms.map((room) => (
-                <option key={room.id} value={room.id}>
-                  {room.name}
-                  {room.players && room.players.length > 1
-                    ? ` (${room.players.length} speakers)`
-                    : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="volume-label">
-            Blast vol {blastVolume}
-            {user.maxVolume != null ? ` / ${user.maxVolume}` : ""}
-            <input
-              type="range"
-              min={1}
-              max={maxBlast}
-              value={Math.min(blastVolume, maxBlast)}
-              onChange={(e) => {
-                const next = Math.min(maxBlast, Number(e.target.value));
-                setBlastVolume(next);
-                localStorage.setItem(
-                  `carnival.blastVolume.${user.username}`,
-                  String(next),
-                );
-              }}
-            />
-          </label>
-          <button
-            className="btn btn-ghost"
-            type="button"
-            onClick={() => refreshBoard()}
-          >
-            Refresh
-          </button>
-          <button className="btn btn-ghost" type="button" onClick={onLogout}>
-            Log out
-          </button>
+              Refresh
+            </button>
+          )}
+          {publicBoard ? (
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={() => void refreshBoard()}
+            >
+              Refresh
+            </button>
+          ) : (
+            <button className="btn btn-ghost" type="button" onClick={onLogout}>
+              Log out
+            </button>
+          )}
         </div>
       </div>
 
@@ -1120,7 +1371,7 @@ export default function App() {
           {statusText}
         </p>
 
-        {nowPlaying && (
+        {sonosLive && nowPlaying && (
           <div className="now-playing">
             {nowPlaying.albumArtUrl ? (
               <img
@@ -1264,6 +1515,16 @@ export default function App() {
             ) : (
               <>
             <div className="board-toolbar">
+              <label className="board-search">
+                Search
+                <input
+                  type="search"
+                  value={nameQuery}
+                  onChange={(e) => setNameQuery(e.target.value)}
+                  placeholder="Filter by name"
+                  autoComplete="off"
+                />
+              </label>
               <div className="source-tabs" role="tablist" aria-label="Sound source">
                 {(
                   [
@@ -1308,18 +1569,22 @@ export default function App() {
                     No tags
                     <span className="source-tab-count">{untaggedCount}</span>
                   </button>
-                  {availableTags.map((tag) => (
-                    <button
-                      key={tag}
-                      type="button"
-                      className={`tag-chip${activeTag === tag ? " active" : ""}`}
-                      onClick={() =>
-                        setActiveTag((prev) => (prev === tag ? null : tag))
-                      }
-                    >
-                      {tag}
-                    </button>
-                  ))}
+                  {availableTags.map((tag) => {
+                    const chip = tagChipProps(tag, { active: activeTag === tag });
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        className={chip.className}
+                        style={chip.style}
+                        onClick={() =>
+                          setActiveTag((prev) => (prev === tag ? null : tag))
+                        }
+                      >
+                        {tag}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1394,17 +1659,24 @@ export default function App() {
                   {draftTags.length === 0 ? (
                     <span className="tag-editor-empty">No tags yet</span>
                   ) : (
-                    draftTags.map((tag) => (
-                      <button
-                        key={tag}
-                        type="button"
-                        className="tag-chip active removable"
-                        onClick={() => removeDraftTag(tag)}
-                        title={`Remove ${tag}`}
-                      >
-                        {tag} ×
-                      </button>
-                    ))
+                    draftTags.map((tag) => {
+                      const chip = tagChipProps(tag, {
+                        active: true,
+                        extra: "removable",
+                      });
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          className={chip.className}
+                          style={chip.style}
+                          onClick={() => removeDraftTag(tag)}
+                          title={`Remove ${tag}`}
+                        >
+                          {tag} ×
+                        </button>
+                      );
+                    })
                   )}
                 </div>
 
@@ -1412,16 +1684,20 @@ export default function App() {
                   <div className="tag-editor-suggestions">
                     <span className="tag-editor-label">Existing tags</span>
                     <div className="tag-filters">
-                      {suggestionTags.map((tag) => (
-                        <button
-                          key={tag}
-                          type="button"
-                          className="tag-chip"
-                          onClick={() => addDraftTag(tag)}
-                        >
-                          + {tag}
-                        </button>
-                      ))}
+                      {suggestionTags.map((tag) => {
+                        const chip = tagChipProps(tag);
+                        return (
+                          <button
+                            key={tag}
+                            type="button"
+                            className={chip.className}
+                            style={chip.style}
+                            onClick={() => addDraftTag(tag)}
+                          >
+                            + {tag}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -1480,82 +1756,105 @@ export default function App() {
                     : activeTag
                       ? ` for tag “${activeTag}”`
                       : ""}
+                  {nameQuery.trim() ? ` matching “${nameQuery.trim()}”` : ""}
                   .
                 </p>
               )}
-              {visibleSounds.map((sound) => (
+              {visibleSounds.map((sound) => {
+                const tags = sound.tags ?? [];
+                const speakersMissing = !sonosLive;
+                const live =
+                  activeId === sound.id
+                    ? status.kind === "sending"
+                      ? "Sending…"
+                      : "On air"
+                    : previewId === sound.id
+                      ? "Preview"
+                      : "\u00a0";
+                return (
                 <div
                   key={sound.id}
                   data-pad-id={sound.id}
-                  className={`pad${activeId === sound.id ? " playing" : ""}${padMenuId === sound.id ? " menu-open" : ""}`}
+                  className={`pad${activeId === sound.id ? " playing" : ""}${previewId === sound.id ? " previewing" : ""}${padMenuId === sound.id ? " menu-open" : ""}`}
                 >
-                  <div className="pad-menu-anchor">
-                    <button
-                      type="button"
-                      className="pad-menu-btn"
-                      aria-label={`Actions for ${sound.name}`}
-                      aria-expanded={padMenuId === sound.id}
-                      aria-haspopup="menu"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setPadMenuId((prev) =>
-                          prev === sound.id ? null : sound.id,
-                        );
-                      }}
-                    >
-                      ···
-                    </button>
-                    {padMenuId === sound.id && (
-                      <div className="pad-menu" role="menu">
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className={
-                            previewId === sound.id ? "active" : undefined
-                          }
-                          onClick={() => {
-                            setPadMenuId(null);
-                            onPreview(sound);
-                          }}
-                        >
-                          {previewId === sound.id ? "Playing…" : "Preview"}
-                        </button>
-                        {canEditSounds(user) && (
+                  {!publicBoard && (
+                    <div className="pad-menu-anchor">
+                      <button
+                        type="button"
+                        className="pad-menu-btn"
+                        aria-label={`Actions for ${sound.name}`}
+                        aria-expanded={padMenuId === sound.id}
+                        aria-haspopup="menu"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPadMenuId((prev) =>
+                            prev === sound.id ? null : sound.id,
+                          );
+                        }}
+                      >
+                        ···
+                      </button>
+                      {padMenuId === sound.id && (
+                        <div className="pad-menu" role="menu">
                           <button
                             type="button"
                             role="menuitem"
+                            className={
+                              previewId === sound.id ? "active" : undefined
+                            }
                             onClick={() => {
                               setPadMenuId(null);
-                              beginEditTags(sound);
+                              onPreview(sound);
                             }}
                           >
-                            Edit
+                            {previewId === sound.id
+                              ? "Playing…"
+                              : sonosLive
+                                ? "Preview in browser"
+                                : "Play in browser"}
                           </button>
-                        )}
-                        {sound.source === "upload" && canEditSounds(user) && (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="danger"
-                            onClick={() => {
-                              setPadMenuId(null);
-                              void onDelete(sound);
-                            }}
-                          >
-                            Delete
-                          </button>
-                        )}
-                        <span className="pad-menu-meta">
-                          {sound.source === "upload" ? "Uploaded" : "Presaved"}
-                        </span>
-                      </div>
-                    )}
-                  </div>
+                          {canEditSounds(user) && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setPadMenuId(null);
+                                beginEditTags(sound);
+                              }}
+                            >
+                              Edit
+                            </button>
+                          )}
+                          {sound.source === "upload" && canEditSounds(user) && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="danger"
+                              onClick={() => {
+                                setPadMenuId(null);
+                                void onDelete(sound);
+                              }}
+                            >
+                              Delete
+                            </button>
+                          )}
+                          <span className="pad-menu-meta">
+                            {sound.source === "upload"
+                              ? "Uploaded"
+                              : "Presaved"}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   <div className="pad-button-wrap">
                     <span
                       className="pad-button-bg"
-                      style={{ backgroundColor: padColor(sound) }}
+                      style={{
+                        background: padFace(tags),
+                        ["--pad-glow" as string]: padGlow(tags),
+                      }}
                       aria-hidden
                     />
                     <button
@@ -1563,46 +1862,61 @@ export default function App() {
                       className="pad-button-sprite"
                       onClick={() => {
                         setPadMenuId(null);
-                        onPlay(sound);
+                        if (speakersMissing) onPreview(sound);
+                        else onPlay(sound);
                       }}
-                      aria-label={`Play ${sound.name}`}
-                      title={sound.name}
+                      aria-label={
+                        speakersMissing
+                          ? `Preview ${sound.name}`
+                          : `Play ${sound.name}`
+                      }
+                      title={
+                        speakersMissing
+                          ? `${sound.name} · play in this browser`
+                          : `${sound.name} · Sonos (Preview in ···)`
+                      }
                     />
                     <span className="pad-button-shadow" aria-hidden />
                   </div>
                   <span className="pad-name">{sound.name}</span>
                   <span
-                    className={`pad-live${activeId === sound.id ? " show" : ""}`}
-                    aria-hidden={activeId !== sound.id}
+                    className={`pad-live${activeId === sound.id || previewId === sound.id ? " show" : ""}`}
+                    aria-hidden={
+                      activeId !== sound.id && previewId !== sound.id
+                    }
                   >
-                    {activeId === sound.id
-                      ? status.kind === "sending"
-                        ? "Sending…"
-                        : "On air"
-                      : "\u00a0"}
+                    {live}
                   </span>
                   <div className="pad-tags">
-                    {(sound.tags ?? []).length === 0 ? (
+                    {tags.length === 0 ? (
                       <span className="pad-tags-empty">No tags</span>
                     ) : (
-                      sound.tags.map((tag) => (
-                        <button
-                          key={tag}
-                          type="button"
-                          className={`tag-chip mini${activeTag === tag ? " active" : ""}`}
-                          onClick={() =>
-                            setActiveTag((prev) =>
-                              prev === tag ? null : tag,
-                            )
-                          }
-                        >
-                          {tag}
-                        </button>
-                      ))
+                      tags.map((tag) => {
+                        const chip = tagChipProps(tag, {
+                          active: activeTag === tag,
+                          extra: "mini",
+                        });
+                        return (
+                          <button
+                            key={tag}
+                            type="button"
+                            className={chip.className}
+                            style={chip.style}
+                            onClick={() =>
+                              setActiveTag((prev) =>
+                                prev === tag ? null : tag,
+                              )
+                            }
+                          >
+                            {tag}
+                          </button>
+                        );
+                      })
                     )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
               </>
             )}
@@ -1614,8 +1928,9 @@ export default function App() {
             <div className="tag-editor-header">
               <h2 className="tag-editor-title">Tags</h2>
               <p className="tag-editor-hint">
-                Create tags without uploading. Assign them to sounds from the
-                Board via Edit.
+                Create tags without uploading. Assign them from the Board via
+                Edit. Click a tag here to delete it from the catalog and from
+                every sound.
               </p>
             </div>
             <form className="tag-catalog-form" onSubmit={onCreateCatalogTag}>
@@ -1641,11 +1956,25 @@ export default function App() {
               <p className="meta">No tags yet.</p>
             ) : (
               <div className="tag-filters catalog-list">
-                {allTags.map((tag) => (
-                  <span key={tag} className="tag-chip active">
-                    {tag}
-                  </span>
-                ))}
+                {allTags.map((tag) => {
+                  const chip = tagChipProps(tag, {
+                    active: true,
+                    extra: "removable",
+                  });
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      className={chip.className}
+                      style={chip.style}
+                      title={`Delete ${tag}`}
+                      disabled={deletingTag === tag}
+                      onClick={() => void onDeleteTag(tag)}
+                    >
+                      {deletingTag === tag ? "Deleting…" : `${tag} ×`}
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1656,10 +1985,24 @@ export default function App() {
             <div className="tag-editor-header">
               <h2 className="tag-editor-title">Upload</h2>
               <p className="tag-editor-hint">
-                Prefer mp3 · tags optional (comma-separated) · max 15 MB
+                Set the board name before upload · prefer mp3 · tags optional
+                (comma-separated) · max 15 MB
               </p>
             </div>
             <div className="upload-row">
+              <label className="upload-tags-field">
+                Name
+                <input
+                  type="text"
+                  value={uploadName}
+                  maxLength={64}
+                  onChange={(e) => {
+                    uploadNameTouched.current = true;
+                    setUploadName(e.target.value);
+                  }}
+                  placeholder="Shown on the board"
+                />
+              </label>
               <label className="upload-tags-field">
                 Tags on upload
                 <input
@@ -1669,19 +2012,30 @@ export default function App() {
                   placeholder="new-tag, kermis (comma-separated)"
                 />
               </label>
-              <label className="btn">
-                Upload sound
+              <label className="btn btn-ghost">
+                {uploadFile ? "Change file" : "Choose file"}
                 <input
+                  ref={uploadInputRef}
                   type="file"
                   accept="audio/mpeg,audio/wav,audio/ogg,audio/mp4,.mp3,.wav,.ogg,.m4a"
                   hidden
                   onChange={(e) => {
-                    const file = e.target.files?.[0] ?? null;
-                    void onUpload(file).then(() => setMainTab("board"));
-                    e.target.value = "";
+                    const file = e.target.files?.[0];
+                    if (file) onChooseUpload(file);
                   }}
                 />
               </label>
+              <button
+                className="btn"
+                type="button"
+                disabled={!uploadFile || uploadBusy}
+                onClick={() => void onUpload()}
+              >
+                {uploadBusy ? "Uploading…" : "Upload sound"}
+              </button>
+              {uploadFile && (
+                <p className="meta upload-file-name">{uploadFile.name}</p>
+              )}
             </div>
           </div>
         )}

@@ -13,8 +13,11 @@
     "dev:web": "npm run dev -w web",
     "build": "npm run build -w web && npm run build -w bridge",
     "start": "npm run start -w bridge",
+    "start:public": "PUBLIC_SOUNDBOARD=true PORT=8788 npm run start -w bridge",
+    "dev:public": "PUBLIC_SOUNDBOARD=true PORT=8788 npm run dev -w bridge",
     "hash-password": "npm run hash-password -w bridge",
-    "package:app": "bash infra/package-app.sh"
+    "package:app": "bash infra/package-app.sh",
+    "package:lan": "bash infra/package-lan-windows.sh"
   },
   "engines": {
     "node": ">=20"

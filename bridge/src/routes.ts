@@ -30,9 +30,9 @@ import {
 } from "./sounds.js";
 import {
   addCatalogTag,
+  deleteTag,
   listAllTags,
   listCatalogTags,
-  removeCatalogTag,
 } from "./tags.js";
 import {
   createSchedule,
@@ -89,9 +89,13 @@ apiRouter.get("/me", (req, res) => {
   res.json(user);
 });
 
-apiRouter.get("/rooms", requireAuth, async (_req, res) => {
+apiRouter.get("/rooms", requireAuth, async (req, res) => {
   try {
-    const rooms = await discoverRooms(true);
+    const force =
+      req.query.refresh === "1" ||
+      req.query.refresh === "true" ||
+      req.query.force === "1";
+    const rooms = await discoverRooms(force);
     res.json({ rooms });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -182,7 +186,7 @@ apiRouter.post("/duck", requireAuth, async (req, res) => {
   }
 });
 
-apiRouter.get("/sounds", requireAuth, (_req, res) => {
+apiRouter.get("/sounds", (_req, res) => {
   res.json({ sounds: listSounds(), tags: listAllTags() });
 });
 
@@ -202,12 +206,19 @@ apiRouter.post("/tags", requireAuth, requireEditor, (req, res) => {
 });
 
 apiRouter.delete("/tags/:tag", requireAuth, requireEditor, (req, res) => {
-  const ok = removeCatalogTag(decodeURIComponent(req.params.tag));
-  if (!ok) {
-    res.status(404).json({ error: "Catalog tag not found" });
+  const result = deleteTag(decodeURIComponent(req.params.tag));
+  if (!result) {
+    res.status(404).json({ error: "Tag not found" });
     return;
   }
-  res.json({ ok: true, tags: listAllTags(), catalog: listCatalogTags() });
+  res.json({
+    ok: true,
+    tag: result.tag,
+    removedFromSounds: result.removedFromSounds,
+    tags: listAllTags(),
+    catalog: listCatalogTags(),
+    sounds: listSounds(),
+  });
 });
 
 apiRouter.post(
@@ -223,10 +234,13 @@ apiRouter.post(
       }
       const tags =
         typeof req.body?.tags === "string" ? req.body.tags : undefined;
+      const name =
+        typeof req.body?.name === "string" ? req.body.name : undefined;
       const sound = saveUpload(
         req.file.originalname,
         req.file.buffer,
         tags,
+        name,
       );
       res.status(201).json({ sound });
     } catch (err) {

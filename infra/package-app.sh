@@ -10,13 +10,13 @@ ZIP_NAME="${ZIP_NAME:-sonos-box.zip}"
 
 cd "$ROOT"
 
-echo "Installing dependencies…"
+echo "Installing dependencies..."
 npm ci
 
-echo "Building web + bridge…"
+echo "Building web + bridge..."
 npm run build
 
-echo "Staging deploy package (no runtime data)…"
+echo "Staging deploy package (no runtime data)..."
 rm -rf "$STAGING"
 mkdir -p "$STAGING" "$DROP"
 
@@ -38,9 +38,15 @@ cp "$ROOT/web/package.json" "$STAGING/web/"
 # Built-in preset clips (committed assets)
 mkdir -p "$STAGING/sounds"
 cp -R "$ROOT/sounds/presets" "$STAGING/sounds/presets"
+if [[ -d "$ROOT/sounds/uploads" ]]; then
+  cp -R "$ROOT/sounds/uploads" "$STAGING/sounds/uploads"
+fi
+if [[ -f "$ROOT/sounds/uploads-meta.json" ]]; then
+  cp "$ROOT/sounds/uploads-meta.json" "$STAGING/sounds/uploads-meta.json"
+fi
 
 # Production node_modules only (workspaces)
-echo "Installing production dependencies into staging…"
+echo "Installing production dependencies into staging..."
 (
   cd "$STAGING"
   npm ci --omit=dev
@@ -56,7 +62,7 @@ exec node bridge/dist/index.js
 EOF
 chmod +x "$STAGING/startup.sh"
 
-echo "Creating $DROP/$ZIP_NAME…"
+echo "Creating $DROP/$ZIP_NAME..."
 rm -f "$DROP/$ZIP_NAME"
 (
   cd "$STAGING"
@@ -66,4 +72,5 @@ rm -f "$DROP/$ZIP_NAME"
 echo
 echo "Packaged: $DROP/$ZIP_NAME"
 echo "  Size: $(du -h "$DROP/$ZIP_NAME" | awk '{print $1}')"
-echo "  Runtime data is NOT included — configure App Setting DATA_DIR=/home/data/sounds"
+echo "  Runtime data (users/settings) is NOT included — DATA_DIR=/home/data/sounds"
+echo "  Uploaded clips from sounds/uploads ARE included when committed."

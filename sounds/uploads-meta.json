@@ -1,0 +1,192 @@
+{
+  "upload:moo-moo-e2695283.mp3": {
+    "tags": [
+      "mario"
+    ]
+  },
+  "upload:oooohhh-701fb131.mp3": {
+    "tags": [
+      "voice",
+      "meme"
+    ]
+  },
+  "upload:heehee-b6b7b72e.mp3": {
+    "tags": [
+      "voice"
+    ],
+    "trimStartSec": 0.6
+  },
+  "upload:badum-tss-63a91747.mp3": {
+    "tags": [
+      "effects"
+    ]
+  },
+  "upload:vrijdag-f1178f2d.mp3": {
+    "name": "Het is weer vrijdag",
+    "tags": [
+      "office-party"
+    ]
+  },
+  "upload:je-probleem-00aabfd4.mp3": {
+    "name": "wat is je probleem?",
+    "tags": [
+      "voice"
+    ]
+  },
+  "upload:lunch-6d427be6.mp3": {
+    "name": "3-2-1 lunch",
+    "tags": [
+      "voice"
+    ]
+  },
+  "upload:keuze-fdff06d6.mp3": {
+    "name": "maak hier uw keuze",
+    "tags": [
+      "voice"
+    ]
+  },
+  "upload:tiny-lau-knoop-80125bc8.mp3": {
+    "name": "Lau in de knoop",
+    "tags": [
+      "voice"
+    ]
+  },
+  "upload:fart-0f39518a.mp3": {
+    "trimStartSec": 0.5,
+    "trimEndSec": 5,
+    "tags": [
+      "effects"
+    ]
+  },
+  "upload:kutmuziek-588fa71a.mp3": {
+    "trimStartSec": 0.6,
+    "tags": [
+      "voice"
+    ]
+  },
+  "upload:modem-8998e3a3.mp3": {
+    "volumeScale": 0.54,
+    "tags": [
+      "office"
+    ]
+  },
+  "upload:pingu-makmak-570b6c61.mp3": {
+    "tags": [
+      "voice"
+    ]
+  },
+  "upload:koudhe-8ba09734.mp3": {
+    "tags": [
+      "voice"
+    ]
+  },
+  "upload:harddraverij-3b841be4.mp3": {
+    "tags": [
+      "kermis"
+    ]
+  },
+  "upload:dj-fuckwith-22c4ec5c.mp3": {
+    "tags": [
+      "voice"
+    ]
+  },
+  "upload:kermis-yiehoe-b18835c6.mp3": {
+    "tags": [
+      "kermis"
+    ],
+    "name": "yiehoe"
+  },
+  "upload:kermis-ditishetallernieuwstespel-28dbdb1d.mp3": {
+    "tags": [
+      "kermis"
+    ],
+    "name": "dit is het aller nieuwste spel"
+  },
+  "upload:kermis-are-you-ready-390947da.mp3": {
+    "tags": [
+      "kermis"
+    ],
+    "name": "are you ready"
+  },
+  "upload:kermis-stoomboot-8a6dd02c.mp3": {
+    "tags": [
+      "kermis"
+    ],
+    "name": "stoomboot"
+  },
+  "upload:ongemakkelijk-60b0efbe.mp3": {
+    "tags": [
+      "voice",
+      "meme"
+    ]
+  },
+  "upload:overgeven-cd44469f.mp3": {
+    "tags": [
+      "voice"
+    ]
+  },
+  "upload:we-hebben-een-beller-02031e2f.mp3": {
+    "tags": [
+      "voice",
+      "meme"
+    ]
+  },
+  "upload:cricket-3419bf2f.mp3": {
+    "tags": [
+      "effects"
+    ]
+  },
+  "upload:dundunduun-78b6e4cd.mp3": {
+    "tags": [
+      "effects"
+    ]
+  },
+  "upload:hottest-diskjockey-0b9bd925.mp3": {
+    "tags": [
+      "effects",
+      "kermis"
+    ]
+  },
+  "upload:yabbadabbadoo-7a472719.mp3": {
+    "tags": [
+      "voice"
+    ]
+  },
+  "upload:matt-damon-fe29b094.mp3": {
+    "tags": [
+      "voice",
+      "meme"
+    ]
+  },
+  "upload:pingu-kaddadavoddapana-5ed8b864.mp3": {
+    "tags": [
+      "voice",
+      "office"
+    ]
+  },
+  "upload:bad-to-the-bone-2c2d15d9.mp3": {
+    "tags": [
+      "effects"
+    ]
+  },
+  "upload:tmp-h6c6dkb-0b1626a6.mp3": {
+    "tags": [
+      "mickey"
+    ],
+    "name": "Mickey"
+  },
+  "upload:mickey-mouse-oh-boy-7749c44f.mp3": {
+    "tags": [
+      "mickey"
+    ],
+    "name": "Mickey Oh Boy"
+  },
+  "upload:final-60a3d6e9fd484e009c1974f8-411929-23275f8a.mp3": {
+    "name": "Android Message",
+    "tags": [
+      "effects",
+      "device",
+      "office"
+    ]
+  }
+}

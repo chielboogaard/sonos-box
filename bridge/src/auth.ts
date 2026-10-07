@@ -22,7 +22,7 @@ export async function authenticate(
 ): Promise<PublicUser | null> {
   const user = findUser(username);
   if (!user) return null;
-  const ok = await bcrypt.compare(password, user.passwordHash);
+  const ok = await bcrypt.compare(password.trim(), user.passwordHash);
   if (!ok) return null;
   return toPublicUser(user, isSoundboardEnabled());
 }

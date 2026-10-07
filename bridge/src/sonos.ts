@@ -18,6 +18,8 @@ export type Room = {
 
 let cachedRooms: { at: number; rooms: Room[] } | null = null;
 const CACHE_MS = 60_000;
+/** Empty results expire fast so a failed boot scan doesn't hide speakers. */
+const EMPTY_CACHE_MS = 8_000;
 
 type DiscoveryDevice = {
   host: string;
@@ -94,15 +96,32 @@ async function roomsFromCoordinator(
   return rooms;
 }
 
+export function getCachedRooms(): Room[] {
+  return cachedRooms?.rooms ?? [];
+}
+
+/**
+ * force=true waits for a full SSDP scan.
+ * force=false never blocks: returns cache (possibly empty) and scans in the background.
+ */
 export async function discoverRooms(force = false): Promise<Room[]> {
-  if (
-    !force &&
-    cachedRooms &&
-    Date.now() - cachedRooms.at < CACHE_MS
-  ) {
-    return cachedRooms.rooms;
+  if (force) return runDiscovery();
+
+  if (cachedRooms) {
+    const age = Date.now() - cachedRooms.at;
+    const ttl = cachedRooms.rooms.length > 0 ? CACHE_MS : EMPTY_CACHE_MS;
+    if (age < ttl) return cachedRooms.rooms;
+    if (cachedRooms.rooms.length > 0) {
+      void runDiscovery().catch(() => undefined);
+      return cachedRooms.rooms;
+    }
   }
 
+  void runDiscovery().catch(() => undefined);
+  return cachedRooms?.rooms ?? [];
+}
+
+async function runDiscovery(): Promise<Room[]> {
   const discovery = new AsyncDeviceDiscovery();
   let devices: DiscoveryDevice[] = [];
   try {
@@ -129,7 +148,8 @@ export async function discoverRooms(force = false): Promise<Room[]> {
     rooms = await Promise.all(
       devices.map(async (device) => {
         const desc = await device.deviceDescription();
-        const id = desc.UDN?.replace(/^uuid:/, "") ?? `${device.host}:${device.port}`;
+        const id =
+          desc.UDN?.replace(/^uuid:/, "") ?? `${device.host}:${device.port}`;
         return {
           id,
           name: desc.roomName ?? device.host,
@@ -143,6 +163,12 @@ export async function discoverRooms(force = false): Promise<Room[]> {
   const unique = [...new Map(rooms.map((r) => [r.id, r])).values()].sort(
     (a, b) => a.name.localeCompare(b.name),
   );
+
+  // Keep last-known speakers if this scan found nothing (transient SSDP miss)
+  if (unique.length === 0 && cachedRooms?.rooms.length) {
+    cachedRooms = { ...cachedRooms, at: Date.now() };
+    return cachedRooms.rooms;
+  }
 
   const hosts = unique.flatMap((r) => r.players.map((p) => p.host));
   config.alignLanIpWithHosts(hosts);
@@ -261,7 +287,7 @@ export async function playSound(options: {
 
   let rooms = cachedRooms?.rooms ?? [];
   if (rooms.length === 0) {
-    rooms = await discoverRooms(true);
+    rooms = await discoverRooms(false);
   } else {
     void discoverRooms(false).catch(() => undefined);
   }
@@ -380,7 +406,8 @@ function detectSource(uri: string | null | undefined): string {
 async function resolveRoom(roomId?: string): Promise<Room> {
   let rooms = cachedRooms?.rooms ?? [];
   if (rooms.length === 0) {
-    rooms = await discoverRooms(true);
+    // Prefer cache / SWR — avoid a forced 2s SSDP wait on every now-playing poll
+    rooms = await discoverRooms(false);
   }
 
   if (rooms.length === 0) {

@@ -1,8 +1,55 @@
-# Azure deployment
+# Deployment
+
+## Windows LAN host (always-on PC)
+
+You only need a **built package** on the PC — not the full git source. It listens on port **8787** (`http://<pc-lan-ip>:8787`). Node.js 20+ must still be installed (the zip is not a single `.exe`; bundling Node would make a much larger installer).
+
+### Recommended: release zip
+
+On a dev machine (Mac/Linux/Windows with bash):
+
+```bash
+npm run package:lan
+# → drop/sonos-box-lan-windows.zip
+```
+
+On the Windows LAN PC:
+
+1. Install [Node.js 20+](https://nodejs.org/).
+2. Unzip the zip.
+3. Run:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\windows\install.ps1 -StartNow
+```
+
+That copies the app to `%LOCALAPPDATA%\SonosCarnivalSoundboard`, opens `bridge\.env` for `OWNER_*` / `SESSION_SECRET`, and registers Task Scheduler job `SonosCarnivalSoundboard` at logon.
+
+Logs: `%LOCALAPPDATA%\SonosCarnivalSoundboard\bridge\data\lan-bridge.log`.
+
+Remove auto-start: `windows\uninstall.ps1`.
+
+### Alternative: run from the git repo
+
+```powershell
+npm install
+copy bridge\.env.example bridge\.env
+npm run build
+powershell -NoProfile -ExecutionPolicy Bypass -File infra\windows\install.ps1 -StartNow
+```
+
+`start-lan.ps1` forces `PUBLIC_SOUNDBOARD=false` (LAN login + Sonos, not the public board).
+
+The LAN zip **always** includes `bridge/data/sounds/users.json` from the build machine (hashed passwords). Azure packaging still excludes it. Correct path on the PC (next to the running app):
+
+- Unzip folder: `<unzip>\bridge\data\sounds\users.json`
+- After `install.ps1`: `%LOCALAPPDATA%\SonosCarnivalSoundboard\bridge\data\sounds\users.json`
+
+## Azure deployment
 
 Two options:
 
-1. **App Service (recommended for the full app)** — bridge + UI + persistent uploads via `DATA_DIR`
+1. **App Service** — public browser-only board from git clips (no Sonos, no users)
 2. **Blob static website** — SPA only (bridge still needs to run on the event LAN)
 
 ## App Service + Azure DevOps

@@ -3,11 +3,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 
-dotenv.config();
-
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const bridgeRoot = path.resolve(__dirname, "..");
 const repoRoot = path.resolve(bridgeRoot, "..");
+
+// Load bridge/.env even when cwd is the install/repo root (Windows LAN zip).
+dotenv.config({ path: path.join(bridgeRoot, ".env") });
+dotenv.config(); // optional override from cwd `.env`
 
 function allNonInternalIPv4(): string[] {
   const ips: string[] = [];
@@ -132,7 +134,6 @@ export const config = {
    * On Azure App Service set DATA_DIR=/home/data/sounds so deploys never wipe uploads.
    */
   dataDir,
-  uploadsDir: path.join(dataDir, "uploads"),
   clipsDir: path.join(dataDir, "clips"),
   soundsMetaPath: path.join(dataDir, "meta.json"),
   schedulesPath: path.join(dataDir, "schedules.json"),
@@ -143,6 +144,14 @@ export const config = {
   metaPresetsSeedPath: path.join(bridgeRoot, "seed", "meta.presets.json"),
   tagsSeedPath: path.join(bridgeRoot, "seed", "tags.json"),
   presetsDir: path.join(repoRoot, "sounds", "presets"),
+  /**
+   * User uploads live in git (`sounds/uploads`) so a push includes them in Azure builds.
+   * Azure public board only reads this folder — no upload UI there.
+   */
+  uploadsDir: path.join(repoRoot, "sounds", "uploads"),
+  uploadsMetaPath: path.join(repoRoot, "sounds", "uploads-meta.json"),
+  /** Pre-git-uploads location (migrated into sounds/uploads on boot). */
+  legacyUploadsDir: path.join(dataDir, "uploads"),
   /** Wall clock for schedules (office NL). */
   timezone: process.env.TZ?.trim() || process.env.SCHEDULE_TZ?.trim() || "Europe/Amsterdam",
   scheduleTickMs: Math.min(
@@ -150,4 +159,14 @@ export const config = {
     Math.max(5_000, Number(process.env.SCHEDULE_TICK_MS ?? 15_000)),
   ),
   webDistDir: path.join(repoRoot, "web", "dist"),
+  /**
+   * Public browser-only soundboard (no login, no Sonos).
+   * Auto-on in Azure App Service (WEBSITE_SITE_NAME). Override with PUBLIC_SOUNDBOARD=true|false.
+   */
+  publicSoundboard: (() => {
+    const raw = process.env.PUBLIC_SOUNDBOARD?.trim().toLowerCase();
+    if (raw === "true" || raw === "1") return true;
+    if (raw === "false" || raw === "0") return false;
+    return Boolean(process.env.WEBSITE_SITE_NAME?.trim());
+  })(),
 };

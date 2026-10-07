@@ -11,9 +11,19 @@ Clips use Sonos **AUDIO_CLIP** on the LAN — music ducks during the blast, then
 - **`sounds/presets/`** — built-in MP3 clips (committed)
 - **`bridge/seed/`** — committed preset tags / catalog defaults
 - **`bridge/data/`** — **local runtime only** (uploads, users, settings) — gitignored
-- **`infra/`** — Azure packaging, App Service / DevOps, optional Blob static deploy
+- **`infra/`** — Azure packaging, App Service / DevOps, Windows LAN auto-start
 
-At an event, open **`http://<bridge-lan-ip>:8787`** (or your App Service URL) so the UI and API share an origin.
+At an event, open **`http://<bridge-lan-ip>:8787`** so the UI and API share an origin (LAN PC). The Azure URL is the public browser-only board.
+
+### Windows LAN PC (build zip → install)
+
+You do **not** need the full repo on the host PC — only a built zip + Node 20+.
+
+```bash
+npm run package:lan          # → drop/sonos-box-lan-windows.zip
+```
+
+On the PC: unzip → `windows\install.ps1 -StartNow`. Details: [`infra/README.md`](infra/README.md#windows-lan-host-always-on-pc).
 
 ## Quick start
 
@@ -38,14 +48,18 @@ OWNER_PASSWORD=choose-a-strong-password
 
 That creates `users.json` under the data directory. After you can log in, remove `OWNER_PASSWORD` from env. Manage users in the **Users** tab.
 
-## Runtime data (uploads survive deploys)
+## Uploads and Azure
+
+Local uploads are saved in **`sounds/uploads/`** (git). Commit and push them; the Azure pipeline copies that folder into the zip. Azure only **plays** those clips — no upload UI.
+
+`bridge/data/` stays gitignored (users, settings, schedules).
+
+## Runtime data (LAN users / settings)
 
 | Location | Purpose |
 |----------|---------|
-| Local default | `bridge/data/sounds/` |
-| Azure App Service | `DATA_DIR=/home/data/sounds` (outside `wwwroot`) |
-
-Uploads, clips, `users.json`, schedules, and meta live only in `DATA_DIR`. The deploy zip never includes them, so a new build does not wipe event audio or accounts.
+| Local default | `bridge/data/sounds/` (users, settings, schedules) |
+| Azure App Service | `DATA_DIR=/home/data/sounds` (not used for clips on the public board) |
 
 ## Git + Azure DevOps
 

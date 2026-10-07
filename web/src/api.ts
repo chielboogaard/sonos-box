@@ -95,6 +95,12 @@ export function mediaUrl(sound: Sound): string {
 }
 
 export const api = {
+  health: () =>
+    request<{
+      ok: boolean;
+      publicSoundboard?: boolean;
+      sonosRoomCount?: number;
+    }>("/api/health"),
   me: () => request<AuthUser>("/api/me"),
   login: (username: string, password: string) =>
     request<AuthUser>("/api/login", {
@@ -103,7 +109,10 @@ export const api = {
     }),
   logout: () =>
     request<{ ok: boolean }>("/api/logout", { method: "POST" }),
-  rooms: () => request<{ rooms: Room[] }>("/api/rooms"),
+  rooms: (opts?: { refresh?: boolean }) => {
+    const q = opts?.refresh ? "?refresh=1" : "";
+    return request<{ rooms: Room[] }>(`/api/rooms${q}`);
+  },
   sounds: () => request<{ sounds: Sound[]; tags?: string[] }>("/api/sounds"),
   tags: () =>
     request<{ tags: string[]; catalog: string[] }>("/api/tags"),
@@ -113,10 +122,14 @@ export const api = {
       body: JSON.stringify({ tag }),
     }),
   deleteCatalogTag: (tag: string) =>
-    request<{ ok: boolean; tags: string[]; catalog: string[] }>(
-      `/api/tags/${encodeURIComponent(tag)}`,
-      { method: "DELETE" },
-    ),
+    request<{
+      ok: boolean;
+      tag: string;
+      removedFromSounds: number;
+      tags: string[];
+      catalog: string[];
+      sounds: Sound[];
+    }>(`/api/tags/${encodeURIComponent(tag)}`, { method: "DELETE" }),
   nowPlaying: (roomId?: string) =>
     request<{ nowPlaying: NowPlaying }>(
       `/api/now-playing${roomId ? `?roomId=${encodeURIComponent(roomId)}` : ""}`,
@@ -142,10 +155,14 @@ export const api = {
       method: "POST",
       body: JSON.stringify(opts ?? {}),
     }),
-  upload: async (file: File, tags?: string) => {
+  upload: async (
+    file: File,
+    opts?: { tags?: string; name?: string },
+  ) => {
     const body = new FormData();
     body.append("file", file);
-    if (tags?.trim()) body.append("tags", tags.trim());
+    if (opts?.tags?.trim()) body.append("tags", opts.tags.trim());
+    if (opts?.name?.trim()) body.append("name", opts.name.trim());
     return request<{ sound: Sound }>("/api/sounds", {
       method: "POST",
       body,

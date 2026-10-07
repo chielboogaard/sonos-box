@@ -138,24 +138,41 @@ export function normalizeTags(input: unknown): string[] {
   return tags;
 }
 
-function readMeta(): MetaFile {
-  ensureDirs();
-  if (!fs.existsSync(config.soundsMetaPath)) return {};
+function readJsonMeta(filePath: string): MetaFile {
+  if (!fs.existsSync(filePath)) return {};
   try {
-    const parsed = JSON.parse(
-      fs.readFileSync(config.soundsMetaPath, "utf8"),
-    ) as MetaFile;
+    const parsed = JSON.parse(fs.readFileSync(filePath, "utf8")) as MetaFile;
     return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
     return {};
   }
 }
 
+function readMeta(): MetaFile {
+  ensureDirs();
+  return {
+    ...readJsonMeta(config.soundsMetaPath),
+    ...readJsonMeta(config.uploadsMetaPath),
+  };
+}
+
 function writeMeta(meta: MetaFile): void {
   ensureDirs();
+  const uploads: MetaFile = {};
+  const rest: MetaFile = {};
+  for (const [key, value] of Object.entries(meta)) {
+    if (key.startsWith("upload:")) uploads[key] = value;
+    else rest[key] = value;
+  }
   fs.writeFileSync(
     config.soundsMetaPath,
-    `${JSON.stringify(meta, null, 2)}\n`,
+    `${JSON.stringify(rest, null, 2)}\n`,
+    "utf8",
+  );
+  fs.mkdirSync(path.dirname(config.uploadsMetaPath), { recursive: true });
+  fs.writeFileSync(
+    config.uploadsMetaPath,
+    `${JSON.stringify(uploads, null, 2)}\n`,
     "utf8",
   );
 }
@@ -302,6 +319,7 @@ export function saveUpload(
   originalName: string,
   buffer: Buffer,
   tagsInput?: unknown,
+  nameInput?: unknown,
 ): Sound {
   ensureDirs();
   const ext = path.extname(originalName).toLowerCase();
@@ -327,9 +345,17 @@ export function saveUpload(
 
   const id = `upload:${filename}`;
   const tags = normalizeTags(tagsInput);
-  if (tags.length > 0) {
+  const fallbackName = friendlyName(filename);
+  const customName =
+    typeof nameInput === "string" && nameInput.trim()
+      ? normalizeSoundName(nameInput, fallbackName)
+      : "";
+  const metaEntry: SoundMeta = {};
+  if (tags.length > 0) metaEntry.tags = tags;
+  if (customName && customName !== fallbackName) metaEntry.name = customName;
+  if (!metaIsEmpty(metaEntry)) {
     const meta = readMeta();
-    meta[id] = { tags };
+    meta[id] = metaEntry;
     writeMeta(meta);
   }
 
@@ -397,6 +423,27 @@ export function updateSound(
 /** @deprecated prefer updateSound — kept for call-site clarity */
 export function updateSoundTags(id: string, tagsInput: unknown): Sound | null {
   return updateSound(id, { tags: tagsInput });
+}
+
+/** Remove one tag from every sound. Returns how many sounds changed. */
+export function stripTagFromSounds(rawTag: string): number {
+  const [tag] = normalizeTags(rawTag);
+  if (!tag) return 0;
+  const meta = readMeta();
+  let changed = 0;
+  for (const [id, entry] of Object.entries(meta)) {
+    const tags = normalizeTags(entry?.tags ?? []);
+    if (!tags.includes(tag)) continue;
+    const nextTags = tags.filter((t) => t !== tag);
+    const next: SoundMeta = { ...entry };
+    // Keep an explicit empty list so a restart does not restore the seed tag.
+    if (nextTags.length === 0) next.tags = [];
+    else next.tags = nextTags;
+    meta[id] = next;
+    changed += 1;
+  }
+  if (changed > 0) writeMeta(meta);
+  return changed;
 }
 
 export function deleteUpload(id: string): boolean {

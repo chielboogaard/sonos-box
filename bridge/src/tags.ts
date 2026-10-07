@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { config } from "./config.js";
-import { listSounds, normalizeTags } from "./sounds.js";
+import { listSounds, normalizeTags, stripTagFromSounds } from "./sounds.js";
 
 type CatalogFile = { tags: string[] };
 
@@ -63,4 +63,16 @@ export function removeCatalogTag(raw: string): boolean {
   if (!current.includes(tag)) return false;
   writeCatalog(current.filter((t) => t !== tag));
   return true;
+}
+
+/** Drop a tag from the catalog and from every sound that uses it. */
+export function deleteTag(raw: string): { tag: string; removedFromSounds: number } | null {
+  const [tag] = normalizeTags(raw);
+  if (!tag) return null;
+  const inCatalog = readCatalog().includes(tag);
+  const onSounds = listSounds().some((sound) => sound.tags.includes(tag));
+  if (!inCatalog && !onSounds) return null;
+  if (inCatalog) removeCatalogTag(tag);
+  const removedFromSounds = onSounds ? stripTagFromSounds(tag) : 0;
+  return { tag, removedFromSounds };
 }

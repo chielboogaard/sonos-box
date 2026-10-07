@@ -6,12 +6,19 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import { config } from "./config.js";
 import { apiRouter } from "./routes.js";
-import { warmDiscovery } from "./sonos.js";
+import { getCachedRooms, warmDiscovery } from "./sonos.js";
 import { resolveClipFile, resolveMediaFile } from "./sounds.js";
 import { startScheduler } from "./scheduler.js";
 import { ensureRuntimeData } from "./runtime-data.js";
+import { listUsers } from "./users.js";
 
 ensureRuntimeData();
+if (!config.publicSoundboard) {
+  const users = listUsers();
+  console.log(
+    `Users file: ${config.usersPath} (${users.length} user(s): ${users.map((u) => u.username).join(", ") || "none"})`,
+  );
+}
 
 const app = express();
 
@@ -43,6 +50,8 @@ app.get("/api/health", (_req, res) => {
     ok: true,
     mediaBaseUrl: config.mediaBaseUrl,
     lanIp: config.lanIp,
+    sonosRoomCount: getCachedRooms().length,
+    publicSoundboard: config.publicSoundboard,
   });
 });
 
@@ -110,6 +119,10 @@ app.listen(config.port, config.host, () => {
   console.log(`Bridge listening on http://${config.host}:${config.port}`);
   console.log(`LAN URL: http://${config.lanIp}:${config.port}`);
   console.log(`Media base (Sonos fetch): ${config.mediaBaseUrl}`);
-  warmDiscovery();
-  startScheduler();
+  if (config.publicSoundboard) {
+    console.log("Public soundboard: login skipped, browser playback only");
+  } else {
+    warmDiscovery();
+    startScheduler();
+  }
 });
