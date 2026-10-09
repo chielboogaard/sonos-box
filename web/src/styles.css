@@ -1060,6 +1060,69 @@ select:focus {
   opacity: 1;
 }
 
+/* Phone: denser board, smaller pads (sprite scaled so press frames stay correct) */
+@media (max-width: 640px) {
+  .app-shell {
+    width: min(1100px, calc(100% - 1.25rem));
+    padding: 1.1rem 0 2.5rem;
+  }
+
+  .board {
+    grid-template-columns: repeat(auto-fill, 100px);
+    gap: 1.1rem 0.65rem;
+  }
+
+  .pad {
+    width: 100px;
+    height: 208px;
+    grid-template-rows: 1.25rem 72px 2.3em 0.85em 2.6rem;
+    gap: 0.2rem;
+  }
+
+  .pad-menu-anchor {
+    height: 1.25rem;
+  }
+
+  .pad-menu-btn {
+    width: 1.45rem;
+    height: 1.45rem;
+    font-size: 0.85rem;
+  }
+
+  .pad-button-wrap {
+    width: 94px;
+    height: 94px;
+    transform: scale(0.765);
+    transform-origin: top center;
+  }
+
+  .pad-name {
+    font-size: 0.78rem;
+    height: 2.3em;
+  }
+
+  .pad-live {
+    font-size: 0.58rem;
+  }
+
+  .pad-tags {
+    height: 2.6rem;
+    gap: 0.18rem;
+  }
+
+  .tag-chip.mini {
+    padding: 0.12rem 0.32rem;
+    font-size: 0.52rem;
+  }
+}
+
+@media (max-width: 640px) and (hover: hover) {
+  .pad:hover .pad-button-wrap,
+  .pad-button-wrap:hover {
+    transform: translateY(-2px) scale(0.82);
+  }
+}
+
 .now-playing {
   display: grid;
   grid-template-columns: 72px 1fr;
