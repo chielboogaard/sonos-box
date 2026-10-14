@@ -3,6 +3,7 @@ import path from "node:path";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
 import { config } from "./config.js";
+import { getOutputCap } from "./settings.js";
 
 /**
  * Roles:
@@ -19,6 +20,8 @@ export type User = {
   /** null = unlimited */
   maxVolume: number | null;
   role: Role;
+  /** false = this account cannot play soundboard clips. Missing means enabled. */
+  soundsEnabled?: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -28,6 +31,9 @@ export type PublicUser = {
   role: Role;
   maxVolume: number | null;
   soundboardEnabled: boolean;
+  soundsEnabled: boolean;
+  /** null = no extra ceiling for non-admins. */
+  outputCap: number | null;
 };
 
 type UsersFile = { users: User[] };
@@ -130,13 +136,15 @@ export function findUserById(id: string): User | undefined {
 
 export function toPublicUser(
   user: User,
-  soundboardEnabled: boolean,
+  settings: { soundboardEnabled: boolean; outputCap: number | null },
 ): PublicUser {
   return {
     username: user.username,
     role: user.role,
     maxVolume: user.maxVolume,
-    soundboardEnabled,
+    soundboardEnabled: settings.soundboardEnabled,
+    soundsEnabled: user.soundsEnabled !== false,
+    outputCap: settings.outputCap,
   };
 }
 
@@ -153,6 +161,7 @@ export async function createUser(input: {
   password: unknown;
   role?: unknown;
   maxVolume?: unknown;
+  soundsEnabled?: unknown;
 }): Promise<User> {
   const username = normalizeUsername(input.username);
   if (!username) {
@@ -182,6 +191,8 @@ export async function createUser(input: {
     passwordHash: await bcrypt.hash(input.password, 10),
     maxVolume,
     role,
+    soundsEnabled:
+      typeof input.soundsEnabled === "boolean" ? input.soundsEnabled : true,
     createdAt: now,
     updatedAt: now,
   };
@@ -198,6 +209,7 @@ export async function updateUser(
     role?: unknown;
     maxVolume?: unknown;
     password?: unknown;
+    soundsEnabled?: unknown;
   },
   actor: User,
 ): Promise<User> {
@@ -253,6 +265,13 @@ export async function updateUser(
     }
   }
 
+  if ("soundsEnabled" in patch) {
+    if (typeof patch.soundsEnabled !== "boolean") {
+      throw new Error("soundsEnabled must be a boolean");
+    }
+    next.soundsEnabled = patch.soundsEnabled;
+  }
+
   if ("password" in patch) {
     if (typeof patch.password !== "string" || patch.password.length < 4) {
       throw new Error("Password must be at least 4 characters");
@@ -279,6 +298,15 @@ export function deleteUser(id: string, actor: User): boolean {
   return true;
 }
 
+/** Loudest blast or room level this account may set. Owners are uncapped. */
+export function volumeLimitForUser(user: User | undefined): number {
+  if (!user || user.role === "owner") return 100;
+  const personal = user.maxVolume == null ? 100 : user.maxVolume;
+  const cap = getOutputCap();
+  if (cap == null) return personal;
+  return Math.min(personal, cap);
+}
+
 export function clampVolumeForUser(
   username: string,
   volume: number | undefined,
@@ -290,11 +318,17 @@ export function clampVolumeForUser(
       ? Math.round(volume)
       : fallback;
   const bounded = Math.min(100, Math.max(1, requested));
-  if (user?.maxVolume == null) return bounded;
-  return Math.min(bounded, user.maxVolume);
+  return Math.min(bounded, volumeLimitForUser(user));
+}
+
+/** Room volume may be 0. Same ceiling rules as blast volume. */
+export function clampRoomVolumeForUser(username: string, volume: number): number {
+  const user = findUser(username);
+  const bounded = Math.min(100, Math.max(0, Math.round(volume)));
+  return Math.min(bounded, volumeLimitForUser(user));
 }
 
 export function publicUserView(user: User): Omit<User, "passwordHash"> {
   const { passwordHash: _, ...rest } = user;
-  return rest;
+  return { ...rest, soundsEnabled: user.soundsEnabled !== false };
 }

@@ -140,6 +140,7 @@ export const config = {
   tagsCatalogPath: path.join(dataDir, "tags.json"),
   usersPath: path.join(dataDir, "users.json"),
   settingsPath: path.join(dataDir, "settings.json"),
+  favoritesPath: path.join(dataDir, "favorites.json"),
   /** Committed seed for preset tags/trims (merged into meta.json on first boot / upgrades). */
   metaPresetsSeedPath: path.join(bridgeRoot, "seed", "meta.presets.json"),
   tagsSeedPath: path.join(bridgeRoot, "seed", "tags.json"),

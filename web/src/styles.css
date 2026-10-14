@@ -294,7 +294,29 @@ select:focus {
 }
 
 .board-search {
+  flex: 1 1 16rem;
   max-width: 28rem;
+}
+
+.board-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 0.85rem;
+  align-items: end;
+}
+
+.board-sort {
+  min-width: 10rem;
+}
+
+.board-sort select {
+  min-width: 10rem;
+}
+
+.board-sort-dir {
+  padding: 0.85rem 0.95rem;
+  letter-spacing: 0.04em;
+  text-transform: none;
 }
 
 .board-search input {
@@ -347,6 +369,22 @@ select:focus {
   padding: 0.85rem 1rem;
   border: 1px solid rgba(255, 123, 0, 0.4);
   background: rgba(255, 123, 0, 0.06);
+}
+
+.users-cap-field {
+  min-width: 8.5rem;
+}
+
+.users-cap-field input {
+  width: 8.5rem;
+  background: #111;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 0.45rem 0.55rem;
+  font-family: "Schibsted Grotesk", sans-serif;
+  font-size: 1rem;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .users-panel .schedule-row-actions select {
@@ -413,6 +451,17 @@ select:focus {
   color: var(--muted);
   border: 1px solid rgba(255, 255, 255, 0.14);
   padding: 0.15rem 0.45rem;
+}
+
+.user-chip.off {
+  color: var(--danger);
+  border-color: rgba(255, 138, 122, 0.45);
+}
+
+.user-edit-summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
 }
 
 .user-edit-form {
@@ -833,12 +882,37 @@ select:focus {
   grid-area: menu;
   position: relative;
   z-index: 5;
-  justify-self: end;
+  justify-self: stretch;
   width: 100%;
   height: 1.7rem;
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.pad-fav-btn {
+  width: 1.7rem;
+  height: 1.7rem;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.45);
+  color: var(--muted);
+  border-radius: 0.35rem;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    color 140ms ease,
+    border-color 140ms ease,
+    background 140ms ease;
+}
+
+.pad-fav-btn:hover,
+.pad-fav-btn.on {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: rgba(255, 123, 0, 0.16);
 }
 
 .pad-menu-btn {
@@ -1083,7 +1157,8 @@ select:focus {
     height: 1.25rem;
   }
 
-  .pad-menu-btn {
+  .pad-menu-btn,
+  .pad-fav-btn {
     width: 1.45rem;
     height: 1.45rem;
     font-size: 0.85rem;

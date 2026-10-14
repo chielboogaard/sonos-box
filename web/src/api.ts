@@ -23,11 +23,19 @@ export type Sound = {
 
 export type Role = "owner" | "editor" | "user";
 
+export type BoardSettings = {
+  soundboardEnabled: boolean;
+  /** null = no extra ceiling for non-admins. */
+  outputCap: number | null;
+};
+
 export type AuthUser = {
   username: string;
   role: Role;
   maxVolume: number | null;
   soundboardEnabled: boolean;
+  soundsEnabled: boolean;
+  outputCap: number | null;
 };
 
 export type ManagedUser = {
@@ -35,6 +43,7 @@ export type ManagedUser = {
   username: string;
   role: Role;
   maxVolume: number | null;
+  soundsEnabled: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -114,6 +123,12 @@ export const api = {
     return request<{ rooms: Room[] }>(`/api/rooms${q}`);
   },
   sounds: () => request<{ sounds: Sound[]; tags?: string[] }>("/api/sounds"),
+  favorites: () => request<{ ids: string[] }>("/api/favorites"),
+  toggleFavorite: (soundId: string) =>
+    request<{ favorited: boolean; ids: string[] }>("/api/favorites/toggle", {
+      method: "POST",
+      body: JSON.stringify({ soundId }),
+    }),
   tags: () =>
     request<{ tags: string[]; catalog: string[] }>("/api/tags"),
   createTag: (tag: string) =>
@@ -251,7 +266,7 @@ export const api = {
   users: () =>
     request<{
       users: ManagedUser[];
-      settings: { soundboardEnabled: boolean };
+      settings: BoardSettings;
     }>("/api/users"),
   createUser: (body: {
     username: string;
@@ -270,6 +285,7 @@ export const api = {
       role: Role;
       maxVolume: number | null;
       password: string;
+      soundsEnabled: boolean;
     }>,
   ) =>
     request<{ user: ManagedUser }>(`/api/users/${encodeURIComponent(id)}`, {
@@ -280,11 +296,15 @@ export const api = {
     request<{ ok: boolean }>(`/api/users/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
-  getSettings: () =>
-    request<{ settings: { soundboardEnabled: boolean } }>("/api/settings"),
+  getSettings: () => request<{ settings: BoardSettings }>("/api/settings"),
   setSoundboardEnabled: (soundboardEnabled: boolean) =>
-    request<{ settings: { soundboardEnabled: boolean } }>("/api/settings", {
+    request<{ settings: BoardSettings }>("/api/settings", {
       method: "PATCH",
       body: JSON.stringify({ soundboardEnabled }),
+    }),
+  setOutputCap: (outputCap: number | null) =>
+    request<{ settings: BoardSettings }>("/api/settings", {
+      method: "PATCH",
+      body: JSON.stringify({ outputCap }),
     }),
 };

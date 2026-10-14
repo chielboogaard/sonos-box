@@ -6,7 +6,7 @@ import {
   type Weekday,
 } from "./schedules.js";
 import { playSound } from "./sonos.js";
-import { isSoundboardEnabled } from "./settings.js";
+import { getOutputCap, isSoundboardEnabled } from "./settings.js";
 
 let timer: ReturnType<typeof setInterval> | null = null;
 let ticking = false;
@@ -70,10 +70,12 @@ async function runDue(schedule: SoundSchedule, now: ZonedParts): Promise<void> {
   // Mark first so a slow/failing play doesn't double-fire in the same minute
   markScheduleFired(schedule.id, key);
   try {
+    const cap = getOutputCap();
+    const requested = schedule.volume ?? config.defaultVolume;
     const result = await playSound({
       soundId: schedule.soundId,
       roomId: schedule.roomId ?? undefined,
-      volume: schedule.volume ?? config.defaultVolume,
+      volume: cap == null ? requested : Math.min(requested, cap),
     });
     console.log(
       `[schedule] fired ${schedule.label || schedule.id} → ${result.played.join(", ") || "ok"} (${result.playersHit} players)`,

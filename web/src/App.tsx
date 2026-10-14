@@ -25,8 +25,44 @@ type Status =
   | { kind: "sending"; name: string }
   | { kind: "playing"; name: string; room: string }
   | { kind: "error"; message: string };
-type SourceTab = "all" | "preset" | "upload";
+type SourceTab = "all" | "favorites" | "preset" | "upload";
+type SortKey = "title" | "added";
+type SortDir = "asc" | "desc";
 type MainTab = "board" | "tags" | "upload" | "schedules" | "users";
+
+const SORT_STORAGE_KEY = "carnival.boardSort";
+
+function loadSort(): { key: SortKey; dir: SortDir } {
+  try {
+    const raw = localStorage.getItem(SORT_STORAGE_KEY);
+    const [key, dir] = (raw ?? "").split(":");
+    if (
+      (key === "title" || key === "added") &&
+      (dir === "asc" || dir === "desc")
+    ) {
+      return { key, dir };
+    }
+  } catch {
+    // private mode
+  }
+  return { key: "title", dir: "asc" };
+}
+
+function favoriteStorageKey(username: string): string {
+  return `carnival.favorites.${username}`;
+}
+
+function loadLocalFavorites(username: string): string[] {
+  try {
+    const raw = localStorage.getItem(favoriteStorageKey(username));
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 function canEditSounds(user: AuthUser | null): boolean {
   return user?.role === "owner" || user?.role === "editor";
@@ -67,8 +103,16 @@ function formatScheduleDays(days: number[]): string {
 }
 
 function volumeCeiling(user: AuthUser | null): number {
-  if (!user || user.maxVolume == null) return 100;
-  return user.maxVolume;
+  if (!user) return 100;
+  // Full admins control output themselves and are not limited by the ceiling.
+  if (user.role === "owner") return 100;
+  const personal = user.maxVolume == null ? 100 : user.maxVolume;
+  if (user.outputCap == null) return personal;
+  return Math.min(personal, user.outputCap);
+}
+
+function userCanPlaySounds(user: AuthUser | null): boolean {
+  return Boolean(user?.soundboardEnabled && user.soundsEnabled !== false);
 }
 
 const PUBLIC_GUEST: AuthUser = {
@@ -76,6 +120,8 @@ const PUBLIC_GUEST: AuthUser = {
   role: "user",
   maxVolume: null,
   soundboardEnabled: true,
+  soundsEnabled: true,
+  outputCap: null,
 };
 
 function BrandLockup({ product = "Sonos Soundboard" }: { product?: string }) {
@@ -203,7 +249,11 @@ export default function App() {
   const [loginUser, setLoginUser] = useState("");
   const [loginPass, setLoginPass] = useState("");
   const [loggingIn, setLoggingIn] = useState(false);
+  const initialSort = loadSort();
   const [sourceTab, setSourceTab] = useState<SourceTab>("all");
+  const [sortKey, setSortKey] = useState<SortKey>(initialSort.key);
+  const [sortDir, setSortDir] = useState<SortDir>(initialSort.dir);
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [mainTab, setMainTab] = useState<MainTab>("board");
   const [activeTag, setActiveTag] = useState<TagFilter>(null);
   const [nameQuery, setNameQuery] = useState("");
@@ -242,6 +292,7 @@ export default function App() {
   const [newUserRole, setNewUserRole] = useState<Role>("user");
   const [newUserMaxVol, setNewUserMaxVol] = useState("40");
   const [usersBusy, setUsersBusy] = useState(false);
+  const [outputCapDraft, setOutputCapDraft] = useState("");
   const [userPassDrafts, setUserPassDrafts] = useState<Record<string, string>>(
     {},
   );
@@ -261,15 +312,27 @@ export default function App() {
 
   const maxBlast = volumeCeiling(user);
 
+  const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+
+  const scopedSounds = useMemo(() => {
+    if (sourceTab === "favorites") {
+      return sounds.filter((s) => favoriteSet.has(s.id));
+    }
+    if (sourceTab === "all") return sounds;
+    return sounds.filter((s) => s.source === sourceTab);
+  }, [sounds, sourceTab, favoriteSet]);
+
   const sourceCounts = useMemo(() => {
     let preset = 0;
     let upload = 0;
+    let favorites = 0;
     for (const s of sounds) {
       if (s.source === "preset") preset += 1;
       else upload += 1;
+      if (favoriteSet.has(s.id)) favorites += 1;
     }
-    return { all: sounds.length, preset, upload };
-  }, [sounds]);
+    return { all: sounds.length, favorites, preset, upload };
+  }, [sounds, favoriteSet]);
 
   const allTags = useMemo(() => {
     const set = new Set<string>(catalogTags);
@@ -280,31 +343,26 @@ export default function App() {
   }, [sounds, catalogTags]);
 
   const availableTags = useMemo(() => {
-    const scoped =
-      sourceTab === "all"
-        ? sounds
-        : sounds.filter((s) => s.source === sourceTab);
     const used = new Set<string>();
-    for (const s of scoped) {
+    for (const s of scopedSounds) {
       for (const tag of s.tags ?? []) used.add(tag);
     }
     // Keep catalog tags visible even if unused (so admins can assign them)
     const set = new Set<string>([...used, ...catalogTags]);
     return [...set].sort((a, b) => a.localeCompare(b));
-  }, [sounds, sourceTab, catalogTags]);
+  }, [scopedSounds, catalogTags]);
 
   const untaggedCount = useMemo(() => {
-    const scoped =
-      sourceTab === "all"
-        ? sounds
-        : sounds.filter((s) => s.source === sourceTab);
-    return scoped.filter((s) => (s.tags ?? []).length === 0).length;
-  }, [sounds, sourceTab]);
+    return scopedSounds.filter((s) => (s.tags ?? []).length === 0).length;
+  }, [scopedSounds]);
 
   const visibleSounds = useMemo(() => {
     const query = nameQuery.trim().toLowerCase();
-    return sounds.filter((s) => {
-      if (sourceTab !== "all" && s.source !== sourceTab) return false;
+    const filtered = sounds.filter((s) => {
+      if (sourceTab === "favorites" && !favoriteSet.has(s.id)) return false;
+      if (sourceTab !== "all" && sourceTab !== "favorites" && s.source !== sourceTab) {
+        return false;
+      }
       if (activeTag === NO_TAGS_FILTER && (s.tags ?? []).length > 0) return false;
       if (
         activeTag &&
@@ -316,7 +374,14 @@ export default function App() {
       if (query && !s.name.toLowerCase().includes(query)) return false;
       return true;
     });
-  }, [sounds, sourceTab, activeTag, nameQuery]);
+    const dir = sortDir === "asc" ? 1 : -1;
+    return filtered.sort((a, b) => {
+      if (sortKey === "added") {
+        return a.createdAt.localeCompare(b.createdAt) * dir;
+      }
+      return a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) * dir;
+    });
+  }, [sounds, sourceTab, activeTag, nameQuery, favoriteSet, sortKey, sortDir]);
 
   useEffect(() => {
     if (
@@ -369,8 +434,15 @@ export default function App() {
     setEditingUserId(null);
     setUser((prev) =>
       prev
-        ? { ...prev, soundboardEnabled: res.settings.soundboardEnabled }
+        ? {
+            ...prev,
+            soundboardEnabled: res.settings.soundboardEnabled,
+            outputCap: res.settings.outputCap,
+          }
         : prev,
+    );
+    setOutputCapDraft(
+      res.settings.outputCap == null ? "" : String(res.settings.outputCap),
     );
   }, []);
 
@@ -394,8 +466,15 @@ export default function App() {
     setUser({
       ...next,
       soundboardEnabled: next.soundboardEnabled !== false,
+      soundsEnabled: next.soundsEnabled !== false,
+      outputCap: next.outputCap ?? null,
     });
-    const ceiling = volumeCeiling(next);
+    const ceiling = volumeCeiling({
+      ...next,
+      soundboardEnabled: next.soundboardEnabled !== false,
+      soundsEnabled: next.soundsEnabled !== false,
+      outputCap: next.outputCap ?? null,
+    });
     const saved = localStorage.getItem(`carnival.blastVolume.${next.username}`);
     const n = saved ? Number(saved) : Math.min(22, ceiling);
     const initial = Number.isFinite(n)
@@ -413,6 +492,7 @@ export default function App() {
         if (health.publicSoundboard) {
           setPublicBoard(true);
           setUser(PUBLIC_GUEST);
+          setFavoriteIds(loadLocalFavorites(PUBLIC_GUEST.username));
           const soundsRes = await api.sounds();
           if (cancelled) return;
           setSounds(soundsRes.sounds);
@@ -422,13 +502,15 @@ export default function App() {
         const me = await api.me();
         if (cancelled) return;
         applyUser(me);
-        const [roomsRes, soundsRes] = await Promise.all([
+        const [roomsRes, soundsRes, favoritesRes] = await Promise.all([
           api.rooms(),
           api.sounds(),
+          api.favorites().catch(() => ({ ids: [] as string[] })),
         ]);
         if (cancelled) return;
         setRooms(roomsRes.rooms);
         setSounds(soundsRes.sounds);
+        setFavoriteIds(favoritesRes.ids);
         if (soundsRes.tags) setCatalogTags(soundsRes.tags);
         if (canEditSounds(me)) await refreshSchedules();
         if (isOwner(me)) await refreshUsers();
@@ -447,6 +529,43 @@ export default function App() {
     if (!user) return;
     if (blastVolume > maxBlast) setBlastVolume(maxBlast);
   }, [user, maxBlast, blastVolume]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SORT_STORAGE_KEY, `${sortKey}:${sortDir}`);
+    } catch {
+      // ignore
+    }
+  }, [sortKey, sortDir]);
+
+  useEffect(() => {
+    if (!user || publicBoard) return;
+    let cancelled = false;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      void api
+        .me()
+        .then((me) => {
+          if (cancelled) return;
+          setUser((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  ...me,
+                  soundboardEnabled: me.soundboardEnabled !== false,
+                  soundsEnabled: me.soundsEnabled !== false,
+                  outputCap: me.outputCap ?? null,
+                }
+              : prev,
+          );
+        })
+        .catch(() => undefined);
+    }, 15000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [user?.username, publicBoard]);
 
   useEffect(() => {
     if (!schedSoundId && sounds.length > 0) {
@@ -550,6 +669,8 @@ export default function App() {
       // Don't treat post-login fetches as credential failure (Sonos/schedules can fail on LAN).
       try {
         await refreshBoard();
+        const favoritesRes = await api.favorites();
+        setFavoriteIds(favoritesRes.ids);
         if (canEditSounds(me)) await refreshSchedules();
         if (isOwner(me)) await refreshUsers();
       } catch (err) {
@@ -573,6 +694,7 @@ export default function App() {
     setUser(null);
     setRooms([]);
     setSounds([]);
+    setFavoriteIds([]);
     setCatalogTags([]);
     setSchedules([]);
     setManagedUsers([]);
@@ -616,7 +738,7 @@ export default function App() {
   }
 
   function onRoomVolumeInput(next: number) {
-    const ceiling = user?.maxVolume ?? 100;
+    const ceiling = maxBlast;
     const volume = Math.min(ceiling, Math.max(0, next));
     setRoomVolume(volume);
     setVolumeDragging(true);
@@ -674,6 +796,7 @@ export default function App() {
   }
 
   function onPlay(sound: Sound) {
+    if (!userCanPlaySounds(user)) return;
     const seq = ++playSeq.current;
     setActiveId(sound.id);
     setStatus({ kind: "sending", name: sound.name });
@@ -739,6 +862,42 @@ export default function App() {
       setPreviewId(null);
       showToast("error", "Browser blocked audio preview");
     });
+  }
+
+  async function onToggleFavorite(sound: Sound) {
+    if (!user) return;
+    if (publicBoard) {
+      setFavoriteIds((prev) => {
+        const next = prev.includes(sound.id)
+          ? prev.filter((id) => id !== sound.id)
+          : [...prev, sound.id];
+        try {
+          localStorage.setItem(
+            favoriteStorageKey(user.username),
+            JSON.stringify(next),
+          );
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+      return;
+    }
+    const prev = favoriteIds;
+    const optimistic = prev.includes(sound.id)
+      ? prev.filter((id) => id !== sound.id)
+      : [...prev, sound.id];
+    setFavoriteIds(optimistic);
+    try {
+      const res = await api.toggleFavorite(sound.id);
+      setFavoriteIds(res.ids);
+    } catch (err) {
+      setFavoriteIds(prev);
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Could not update favorite",
+      );
+    }
   }
 
   function onChooseUpload(file: File | null) {
@@ -1016,7 +1175,13 @@ export default function App() {
       const next = !user.soundboardEnabled;
       const { settings } = await api.setSoundboardEnabled(next);
       setUser((prev) =>
-        prev ? { ...prev, soundboardEnabled: settings.soundboardEnabled } : prev,
+        prev
+          ? {
+              ...prev,
+              soundboardEnabled: settings.soundboardEnabled,
+              outputCap: settings.outputCap,
+            }
+          : prev,
       );
       showToast(
         "ok",
@@ -1028,6 +1193,76 @@ export default function App() {
       showToast(
         "error",
         err instanceof Error ? err.message : "Could not update setting",
+      );
+    } finally {
+      setUsersBusy(false);
+    }
+  }
+
+  async function onSaveOutputCap(e: FormEvent) {
+    e.preventDefault();
+    const raw = outputCapDraft.trim();
+    let outputCap: number | null = null;
+    if (raw !== "") {
+      const n = Number(raw);
+      if (!Number.isFinite(n)) {
+        showToast("error", "Output ceiling must be a number from 0 to 100");
+        return;
+      }
+      outputCap = Math.min(100, Math.max(0, Math.round(n)));
+    }
+    setUsersBusy(true);
+    try {
+      const { settings } = await api.setOutputCap(outputCap);
+      setOutputCapDraft(
+        settings.outputCap == null ? "" : String(settings.outputCap),
+      );
+      setUser((prev) =>
+        prev ? { ...prev, outputCap: settings.outputCap } : prev,
+      );
+      showToast(
+        "ok",
+        settings.outputCap == null
+          ? "Output ceiling cleared"
+          : `Other users cannot go above ${settings.outputCap}`,
+      );
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Could not update output ceiling",
+      );
+    } finally {
+      setUsersBusy(false);
+    }
+  }
+
+  async function onToggleUserSounds(target: ManagedUser) {
+    const soundsEnabled = target.soundsEnabled === false;
+    setUsersBusy(true);
+    try {
+      const { user: updated } = await api.updateUser(target.id, {
+        soundsEnabled,
+      });
+      setManagedUsers((prev) =>
+        prev.map((u) => (u.id === updated.id ? updated : u)),
+      );
+      if (user?.username === updated.username) {
+        setUser((prev) =>
+          prev
+            ? { ...prev, soundsEnabled: updated.soundsEnabled !== false }
+            : prev,
+        );
+      }
+      showToast(
+        "ok",
+        updated.soundsEnabled === false
+          ? `${updated.username} cannot play sounds`
+          : `${updated.username} can play sounds`,
+      );
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Could not update user",
       );
     } finally {
       setUsersBusy(false);
@@ -1166,16 +1401,17 @@ export default function App() {
             localStorage.removeItem(oldKey);
           }
         }
-        setUser((prev) =>
-          prev
-            ? {
-                ...prev,
-                username: updated.username,
-                role: updated.role,
-                maxVolume: updated.maxVolume,
-              }
-            : prev,
-        );
+      setUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              username: updated.username,
+              role: updated.role,
+              maxVolume: updated.maxVolume,
+              soundsEnabled: updated.soundsEnabled !== false,
+            }
+          : prev,
+      );
       }
       setEditingUserId(null);
       showToast("ok", `Saved ${updated.username}`);
@@ -1269,6 +1505,13 @@ export default function App() {
   }
 
   const sonosLive = !publicBoard && rooms.length > 0;
+  const playbackActive =
+    nowPlaying?.state === "playing" || nowPlaying?.state === "transitioning";
+  const playbackIdle =
+    !playbackActive &&
+    nowPlaying?.state !== "paused" &&
+    !nowPlaying?.title &&
+    !nowPlaying?.uri;
 
   const statusText =
     status.kind === "sending"
@@ -1291,9 +1534,21 @@ export default function App() {
           <p className="meta">
             {publicBoard
               ? "Public soundboard · play in this browser"
-              : `Signed in as ${user.username} · ${roleLabel(user.role)}${
-                  !user.soundboardEnabled ? " · soundboard off" : ""
-                }${user.maxVolume != null ? ` · max vol ${user.maxVolume}` : ""}`}
+            : `Signed in as ${user.username} · ${roleLabel(user.role)}${
+                !user.soundboardEnabled
+                  ? " · soundboard off"
+                  : user.soundsEnabled === false
+                    ? " · sounds disabled for you"
+                    : ""
+              }${
+                user.role === "owner"
+                  ? user.outputCap != null
+                    ? ` · others ≤ ${user.outputCap}`
+                    : ""
+                  : user.maxVolume != null || user.outputCap != null
+                    ? ` · max vol ${maxBlast}`
+                    : ""
+              }`}
           </p>
         </div>
         <div className="controls">
@@ -1318,8 +1573,7 @@ export default function App() {
           )}
           {sonosLive && (
             <label className="volume-label">
-              Blast vol {blastVolume}
-              {user.maxVolume != null ? ` / ${user.maxVolume}` : ""}
+              Blast vol {blastVolume} / {maxBlast}
               <input
                 type="range"
                 min={1}
@@ -1404,39 +1658,42 @@ export default function App() {
                   : ""}
               </p>
               <div className="transport">
-                <button
-                  type="button"
-                  className="transport-btn"
-                  disabled={transportBusy || ducking}
-                  onClick={() => void onTransport("toggle")}
-                  aria-label={
-                    nowPlaying.state === "playing" ||
-                    nowPlaying.state === "transitioning"
-                      ? "Pause"
-                      : "Play"
-                  }
-                  title={
-                    nowPlaying.state === "playing" ||
-                    nowPlaying.state === "transitioning"
-                      ? "Pause"
-                      : "Play"
-                  }
-                >
-                  {nowPlaying.state === "playing" ||
-                  nowPlaying.state === "transitioning"
-                    ? "Pause"
-                    : "Play"}
-                </button>
-                <button
-                  type="button"
-                  className="transport-btn"
-                  disabled={transportBusy || ducking}
-                  onClick={() => void onTransport("next")}
-                  aria-label="Next track"
-                  title="Next track"
-                >
-                  Next
-                </button>
+                {!playbackIdle &&
+                  (playbackActive ? (
+                    <button
+                      type="button"
+                      className="transport-btn"
+                      disabled={transportBusy || ducking}
+                      onClick={() => void onTransport("toggle")}
+                      aria-label="Pause"
+                      title="Pause"
+                    >
+                      Pause
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="transport-btn"
+                      disabled={transportBusy || ducking}
+                      onClick={() => void onTransport("toggle")}
+                      aria-label="Play"
+                      title="Play"
+                    >
+                      Play
+                    </button>
+                  ))}
+                {playbackActive && (
+                  <button
+                    type="button"
+                    className="transport-btn"
+                    disabled={transportBusy || ducking}
+                    onClick={() => void onTransport("next")}
+                    aria-label="Next track"
+                    title="Next track"
+                  >
+                    Next
+                  </button>
+                )}
                 <button
                   type="button"
                   className={`transport-btn singalong${ducking ? " active" : ""}`}
@@ -1451,13 +1708,13 @@ export default function App() {
               <label className="room-volume">
                 <span>
                   Room vol {roomVolume}
-                  {user.maxVolume != null ? ` / ${user.maxVolume}` : ""}
+                  {maxBlast < 100 ? ` / ${maxBlast}` : ""}
                 </span>
                 <input
                   type="range"
                   min={0}
-                  max={user.maxVolume ?? 100}
-                  value={Math.min(roomVolume, user.maxVolume ?? 100)}
+                  max={maxBlast}
+                  value={Math.min(roomVolume, maxBlast)}
                   disabled={ducking}
                   onChange={(e) => onRoomVolumeInput(Number(e.target.value))}
                 />
@@ -1500,35 +1757,74 @@ export default function App() {
 
         {mainTab === "board" && (
           <>
-            {!user.soundboardEnabled ? (
+            {!userCanPlaySounds(user) ? (
               <div className="tab-panel board-locked">
                 <div className="tag-editor-header">
-                  <h2 className="tag-editor-title">Soundboard disabled</h2>
+                  <h2 className="tag-editor-title">
+                    {user.soundboardEnabled
+                      ? "Sounds disabled for your account"
+                      : "Soundboard disabled"}
+                  </h2>
                   <p className="tag-editor-hint">
-                    Only play / pause / next and room volume are available.
+                    {user.soundboardEnabled
+                      ? "You can still use play, pause, next, and room volume."
+                      : "Only play / pause / next and room volume are available."}{" "}
                     {isOwner(user)
-                      ? " Re-enable it under the Users tab."
-                      : " Ask a full admin to re-enable it."}
+                      ? "Change this under the Users tab."
+                      : "Ask a full admin to re-enable it."}
                   </p>
                 </div>
               </div>
             ) : (
               <>
             <div className="board-toolbar">
-              <label className="board-search">
-                Search
-                <input
-                  type="search"
-                  value={nameQuery}
-                  onChange={(e) => setNameQuery(e.target.value)}
-                  placeholder="Filter by name"
-                  autoComplete="off"
-                />
-              </label>
+              <div className="board-tools">
+                <label className="board-search">
+                  Search
+                  <input
+                    type="search"
+                    value={nameQuery}
+                    onChange={(e) => setNameQuery(e.target.value)}
+                    placeholder="Filter by name"
+                    autoComplete="off"
+                  />
+                </label>
+                <label className="board-sort">
+                  Sort
+                  <select
+                    value={sortKey}
+                    onChange={(e) => setSortKey(e.target.value as SortKey)}
+                  >
+                    <option value="title">Title</option>
+                    <option value="added">Last added</option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-ghost board-sort-dir"
+                  onClick={() =>
+                    setSortDir((dir) => (dir === "asc" ? "desc" : "asc"))
+                  }
+                  aria-label={
+                    sortDir === "asc"
+                      ? "Sorted ascending. Switch to descending."
+                      : "Sorted descending. Switch to ascending."
+                  }
+                >
+                  {sortKey === "title"
+                    ? sortDir === "asc"
+                      ? "A → Z"
+                      : "Z → A"
+                    : sortDir === "asc"
+                      ? "Oldest first"
+                      : "Newest first"}
+                </button>
+              </div>
               <div className="source-tabs" role="tablist" aria-label="Sound source">
                 {(
                   [
                     ["all", "All", sourceCounts.all],
+                    ["favorites", "Favorites", sourceCounts.favorites],
                     ["preset", "Presaved", sourceCounts.preset],
                     ["upload", "Uploaded", sourceCounts.upload],
                   ] as const
@@ -1750,18 +2046,25 @@ export default function App() {
             <div className="board">
               {visibleSounds.length === 0 && (
                 <p className="board-empty">
-                  No sounds in this view
-                  {activeTag === NO_TAGS_FILTER
-                    ? " without tags"
-                    : activeTag
-                      ? ` for tag “${activeTag}”`
-                      : ""}
-                  {nameQuery.trim() ? ` matching “${nameQuery.trim()}”` : ""}
-                  .
+                  {sourceTab === "favorites" &&
+                  favoriteIds.length === 0 &&
+                  !nameQuery.trim() &&
+                  !activeTag
+                    ? "No favorites yet. Star a sound to keep it here."
+                    : `No sounds in this view${
+                        activeTag === NO_TAGS_FILTER
+                          ? " without tags"
+                          : activeTag
+                            ? ` for tag “${activeTag}”`
+                            : ""
+                      }${
+                        nameQuery.trim() ? ` matching “${nameQuery.trim()}”` : ""
+                      }.`}
                 </p>
               )}
               {visibleSounds.map((sound) => {
                 const tags = sound.tags ?? [];
+                const favorited = favoriteSet.has(sound.id);
                 const speakersMissing = !sonosLive;
                 const live =
                   activeId === sound.id
@@ -1779,9 +2082,45 @@ export default function App() {
                 >
                   {/* Keep menu-row spacer on public board so pad grid rows stay aligned */}
                   {publicBoard ? (
-                    <div className="pad-menu-anchor" aria-hidden />
+                    <div className="pad-menu-anchor">
+                      <button
+                        type="button"
+                        className={`pad-fav-btn${favorited ? " on" : ""}`}
+                        aria-pressed={favorited}
+                        aria-label={
+                          favorited
+                            ? `Remove ${sound.name} from favorites`
+                            : `Favorite ${sound.name}`
+                        }
+                        title={favorited ? "Unfavorite" : "Favorite"}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void onToggleFavorite(sound);
+                        }}
+                      >
+                        {favorited ? "★" : "☆"}
+                      </button>
+                    </div>
                   ) : (
                     <div className="pad-menu-anchor">
+                      <button
+                        type="button"
+                        className={`pad-fav-btn${favorited ? " on" : ""}`}
+                        aria-pressed={favorited}
+                        aria-label={
+                          favorited
+                            ? `Remove ${sound.name} from favorites`
+                            : `Favorite ${sound.name}`
+                        }
+                        title={favorited ? "Unfavorite" : "Favorite"}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPadMenuId(null);
+                          void onToggleFavorite(sound);
+                        }}
+                      >
+                        {favorited ? "★" : "☆"}
+                      </button>
                       <button
                         type="button"
                         className="pad-menu-btn"
@@ -2230,8 +2569,9 @@ export default function App() {
               <h2 className="tag-editor-title">Users & access</h2>
               <p className="tag-editor-hint">
                 Create accounts, rename users, set roles, change any password
-                (including your own), set max blast volume per person, and
-                disable the soundboard. Passwords are hashed on the server and
+                (including your own), set max blast volume per person, turn
+                sounds off for one account, and set an output ceiling everyone
+                else has to stay under. Passwords are hashed on the server and
                 never shown.
               </p>
             </div>
@@ -2255,6 +2595,31 @@ export default function App() {
               </button>
             </div>
 
+            <form className="users-lock-row" onSubmit={onSaveOutputCap}>
+              <div>
+                <strong>Output ceiling</strong>
+                <p className="meta" style={{ margin: "0.25rem 0 0" }}>
+                  {user.outputCap == null
+                    ? "No extra limit. Each person still has their own max."
+                    : `Other users cannot play, schedule, or raise the room above ${user.outputCap}. You are not limited by this.`}
+                </p>
+              </div>
+              <label className="users-cap-field">
+                Max for others
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  placeholder="No ceiling"
+                  value={outputCapDraft}
+                  onChange={(e) => setOutputCapDraft(e.target.value)}
+                />
+              </label>
+              <button className="btn" type="submit" disabled={usersBusy}>
+                {usersBusy ? "Saving…" : "Save ceiling"}
+              </button>
+            </form>
+
             <ul className="user-edit-list">
               {managedUsers.map((u) => {
                 const isEditing = editingUserId === u.id;
@@ -2277,17 +2642,32 @@ export default function App() {
                               ? "unlimited vol"
                               : `max ${u.maxVolume}`}
                           </span>
+                          {u.soundsEnabled === false && (
+                            <span className="user-chip off">sounds off</span>
+                          )}
                         </span>
                       </div>
-                      {!isEditing && (
+                      <div className="user-edit-summary-actions">
                         <button
                           type="button"
                           className="btn btn-ghost"
-                          onClick={() => openUserEdit(u)}
+                          disabled={usersBusy}
+                          onClick={() => void onToggleUserSounds(u)}
                         >
-                          Edit
+                          {u.soundsEnabled === false
+                            ? "Enable sounds"
+                            : "Disable sounds"}
                         </button>
-                      )}
+                        {!isEditing && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost"
+                            onClick={() => openUserEdit(u)}
+                          >
+                            Edit
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {isEditing && (

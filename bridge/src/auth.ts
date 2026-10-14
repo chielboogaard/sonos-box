@@ -8,7 +8,7 @@ import {
   type PublicUser,
   type Role,
 } from "./users.js";
-import { isSoundboardEnabled } from "./settings.js";
+import { getSettings, isSoundboardEnabled } from "./settings.js";
 
 declare module "express-session" {
   interface SessionData {
@@ -24,7 +24,7 @@ export async function authenticate(
   if (!user) return null;
   const ok = await bcrypt.compare(password.trim(), user.passwordHash);
   if (!ok) return null;
-  return toPublicUser(user, isSoundboardEnabled());
+  return toPublicUser(user, getSettings());
 }
 
 export function requireAuth(
@@ -101,7 +101,7 @@ export function requireSoundboard(
 export function currentUser(req: Request): PublicUser | null {
   if (!req.session.username) return null;
   const user = findUser(req.session.username);
-  return user ? toPublicUser(user, isSoundboardEnabled()) : null;
+  return user ? toPublicUser(user, getSettings()) : null;
 }
 
 export function currentRole(req: Request): Role | null {

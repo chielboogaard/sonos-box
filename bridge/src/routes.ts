@@ -10,6 +10,7 @@ import {
 } from "./auth.js";
 import { config } from "./config.js";
 import {
+  clampRoomVolumeForUser,
   clampVolumeForUser,
   createUser,
   deleteUser,
@@ -20,8 +21,9 @@ import {
 } from "./users.js";
 import {
   getSettings,
-  setSoundboardEnabled,
+  updateSettings,
 } from "./settings.js";
+import { listFavoriteIds, toggleFavorite } from "./favorites.js";
 import {
   deleteUpload,
   listSounds,
@@ -152,10 +154,7 @@ apiRouter.post("/volume", requireAuth, async (req, res) => {
       res.status(400).json({ error: "volume (0–100) required" });
       return;
     }
-    let volume = Math.min(100, Math.max(0, Math.round(requested)));
-    if (user.maxVolume != null) {
-      volume = Math.min(volume, user.maxVolume);
-    }
+    const volume = clampRoomVolumeForUser(user.username, requested);
     const result = await setRoomVolume(volume, roomId || undefined);
     res.json(result);
   } catch (err) {
@@ -188,6 +187,37 @@ apiRouter.post("/duck", requireAuth, async (req, res) => {
 
 apiRouter.get("/sounds", (_req, res) => {
   res.json({ sounds: listSounds(), tags: listAllTags() });
+});
+
+apiRouter.get("/favorites", requireAuth, (req, res) => {
+  const user = currentUser(req);
+  const record = user ? findUser(user.username) : undefined;
+  if (!record) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  res.json({ ids: listFavoriteIds(record.id) });
+});
+
+apiRouter.post("/favorites/toggle", requireAuth, (req, res) => {
+  const user = currentUser(req);
+  const record = user ? findUser(user.username) : undefined;
+  if (!record) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  const soundId = req.body?.soundId;
+  if (typeof soundId !== "string" || !soundId) {
+    res.status(400).json({ error: "soundId required" });
+    return;
+  }
+  try {
+    const result = toggleFavorite(record.id, soundId);
+    res.json(result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    res.status(404).json({ error: message });
+  }
 });
 
 apiRouter.get("/tags", requireAuth, (_req, res) => {
@@ -393,12 +423,35 @@ apiRouter.get("/settings", requireAuth, (_req, res) => {
 });
 
 apiRouter.patch("/settings", requireAuth, requireOwner, (req, res) => {
-  if (typeof req.body?.soundboardEnabled !== "boolean") {
-    res.status(400).json({ error: "soundboardEnabled (boolean) required" });
+  const body = req.body ?? {};
+  const patch: { soundboardEnabled?: boolean; outputCap?: number | null } = {};
+  if ("soundboardEnabled" in body) {
+    if (typeof body.soundboardEnabled !== "boolean") {
+      res.status(400).json({ error: "soundboardEnabled must be a boolean" });
+      return;
+    }
+    patch.soundboardEnabled = body.soundboardEnabled;
+  }
+  if ("outputCap" in body) {
+    if (body.outputCap === null) {
+      patch.outputCap = null;
+    } else if (
+      typeof body.outputCap === "number" &&
+      Number.isFinite(body.outputCap)
+    ) {
+      patch.outputCap = Math.min(100, Math.max(0, Math.round(body.outputCap)));
+    } else {
+      res.status(400).json({ error: "outputCap must be a number or null" });
+      return;
+    }
+  }
+  if (Object.keys(patch).length === 0) {
+    res.status(400).json({
+      error: "Provide soundboardEnabled and/or outputCap",
+    });
     return;
   }
-  const settings = setSoundboardEnabled(req.body.soundboardEnabled);
-  res.json({ settings });
+  res.json({ settings: updateSettings(patch) });
 });
 
 apiRouter.post("/play", requireAuth, requireSoundboard, async (req, res) => {
@@ -412,6 +465,13 @@ apiRouter.post("/play", requireAuth, requireSoundboard, async (req, res) => {
     const { soundId, roomId, volume } = req.body ?? {};
     if (typeof soundId !== "string") {
       res.status(400).json({ error: "soundId required" });
+      return;
+    }
+
+    if (user.soundsEnabled === false) {
+      res.status(403).json({
+        error: "Your account cannot play sounds",
+      });
       return;
     }
 
