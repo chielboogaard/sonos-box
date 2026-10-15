@@ -43,6 +43,24 @@ export function ensureRuntimeData(): void {
       if (!(key in existingMeta)) {
         existingMeta[key] = value;
         changed = true;
+        continue;
+      }
+      const seedAdded =
+        value &&
+        typeof value === "object" &&
+        "addedAt" in value &&
+        typeof (value as { addedAt?: unknown }).addedAt === "string"
+          ? (value as { addedAt: string }).addedAt
+          : null;
+      const current = existingMeta[key];
+      if (
+        seedAdded &&
+        current &&
+        typeof current === "object" &&
+        !("addedAt" in current)
+      ) {
+        (current as { addedAt?: string }).addedAt = seedAdded;
+        changed = true;
       }
     }
     if (changed) {

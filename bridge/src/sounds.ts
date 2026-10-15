@@ -27,6 +27,8 @@ type SoundMeta = {
   volumeScale?: number;
   trimStartSec?: number;
   trimEndSec?: number;
+  /** When this clip was first added. Independent of file mtime. */
+  addedAt?: string;
 };
 
 type MetaFile = Record<string, SoundMeta>;
@@ -108,8 +110,22 @@ function metaIsEmpty(meta: SoundMeta): boolean {
     !(meta.tags && meta.tags.length > 0) &&
     (meta.volumeScale == null || meta.volumeScale === 1) &&
     !(meta.trimStartSec && meta.trimStartSec > 0) &&
-    !(meta.trimEndSec && meta.trimEndSec > 0)
+    !(meta.trimEndSec && meta.trimEndSec > 0) &&
+    !meta.addedAt
   );
+}
+
+function isIsoDate(value: unknown): value is string {
+  return typeof value === "string" && !Number.isNaN(Date.parse(value));
+}
+
+/** Earliest clock time we can prove for a file already on disk. */
+function fileAddedAt(stat: fs.Stats): string {
+  const birth = stat.birthtimeMs;
+  const modified = stat.mtimeMs;
+  const ms =
+    birth > 0 && modified > 0 ? Math.min(birth, modified) : birth || modified;
+  return new Date(ms || Date.now()).toISOString();
 }
 
 export function normalizeTags(input: unknown): string[] {
@@ -214,7 +230,9 @@ function listDirSounds(
         filename,
         source,
         tags: tagsForId(meta, id),
-        createdAt: stat.mtime.toISOString(),
+        createdAt: isIsoDate(meta[id]?.addedAt)
+          ? meta[id]!.addedAt!
+          : fileAddedAt(stat),
         mediaPath: `/media/${source}/${encodeURIComponent(filename)}`,
         volumeScale: volumeScaleForId(meta, id),
         trimStartSec: trimStartForId(meta, id),
@@ -350,14 +368,12 @@ export function saveUpload(
     typeof nameInput === "string" && nameInput.trim()
       ? normalizeSoundName(nameInput, fallbackName)
       : "";
-  const metaEntry: SoundMeta = {};
+  const metaEntry: SoundMeta = { addedAt: new Date().toISOString() };
   if (tags.length > 0) metaEntry.tags = tags;
   if (customName && customName !== fallbackName) metaEntry.name = customName;
-  if (!metaIsEmpty(metaEntry)) {
-    const meta = readMeta();
-    meta[id] = metaEntry;
-    writeMeta(meta);
-  }
+  const meta = readMeta();
+  meta[id] = metaEntry;
+  writeMeta(meta);
 
   return getSound(id)!;
 }

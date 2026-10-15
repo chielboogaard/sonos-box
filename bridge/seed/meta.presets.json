@@ -5,56 +5,65 @@
       "effects"
     ],
     "volumeScale": 0.6,
-    "trimStartSec": 0.2
+    "trimStartSec": 0.2,
+    "addedAt": "2026-08-13T12:32:52.198Z"
   },
   "preset:alweer-een-winnaar.mp3": {
     "tags": [
       "voice",
       "kermis"
-    ]
+    ],
+    "addedAt": "2026-08-13T12:28:01.259Z"
   },
   "preset:attention.mp3": {
     "tags": [
       "alert"
     ],
     "trimStartSec": 0.5,
-    "trimEndSec": 0.5
+    "trimEndSec": 0.5,
+    "addedAt": "2026-08-13T12:29:55.600Z"
   },
   "preset:biem.mp3": {
     "tags": [
       "effects"
     ],
-    "trimStartSec": 0.3
+    "trimStartSec": 0.3,
+    "addedAt": "2026-08-13T13:58:19.103Z"
   },
   "preset:jbl-connected-sound.mp3": {
     "tags": [
       "sfx",
       "device"
-    ]
+    ],
+    "addedAt": "2026-08-13T12:30:56.975Z"
   },
   "preset:kamelenrace.mp3": {
     "tags": [
       "voice",
       "kermis"
-    ]
+    ],
+    "addedAt": "2026-08-13T12:28:48.265Z"
   },
   "preset:kermis-toeter.mp3": {
     "tags": [
       "kermis",
       "effects"
-    ]
+    ],
+    "addedAt": "2026-08-13T12:28:24.895Z"
   },
   "preset:koop-uw-kaartjes.mp3": {
     "tags": [
       "voice",
       "kermis"
-    ]
+    ],
+    "addedAt": "2026-08-13T12:29:41.160Z"
   },
   "preset:oh-lalaa.mp3": {
     "tags": [
       "voice",
       "kermis"
-    ]
+    ],
+    "addedAt": "2026-08-13T12:28:56.748Z"
   },
   "preset:oke-lets-go-kermis.mp3": {
     "tags": [
@@ -65,83 +74,98 @@
   "preset:slack-huddle.mp3": {
     "tags": [
       "office"
-    ]
+    ],
+    "addedAt": "2026-08-13T14:02:30.228Z"
   },
   "preset:slack-message.mp3": {
     "tags": [
       "office"
-    ]
+    ],
+    "addedAt": "2026-08-13T14:02:12.793Z"
   },
   "preset:teams.mp3": {
     "tags": [
       "office"
-    ]
+    ],
+    "addedAt": "2026-08-13T14:03:29.684Z"
   },
   "preset:mlom.mp3": {
     "tags": [
       "mario"
-    ]
+    ],
+    "addedAt": "2026-08-14T07:09:43.538Z"
   },
   "preset:lil-john-yeah.mp3": {
     "tags": [
       "office",
       "voice"
-    ]
+    ],
+    "addedAt": "2026-08-14T12:12:01.395Z"
   },
   "preset:botsautos-blieb.mp3": {
     "tags": [
       "kermis"
-    ]
+    ],
+    "addedAt": "2026-08-14T11:55:25.647Z"
   },
   "preset:chicken.mp3": {
     "tags": [
       "mario"
-    ]
+    ],
+    "addedAt": "2026-08-14T07:11:42.733Z"
   },
   "preset:yoshi.mp3": {
     "tags": [
       "mario"
-    ]
+    ],
+    "addedAt": "2026-08-14T07:10:16.413Z"
   },
   "preset:waluigi.mp3": {
     "tags": [
       "mario"
-    ]
+    ],
+    "addedAt": "2026-08-14T07:12:18.024Z"
   },
   "preset:air-horn-single.mp3": {
     "tags": [
       "effects",
       "kermis"
-    ]
+    ],
+    "addedAt": "2026-08-14T13:36:02.763Z"
   },
   "preset:goofy-spring.mp3": {
     "tags": [
       "voice"
     ],
-    "trimEndSec": 0.4
+    "trimEndSec": 0.4,
+    "addedAt": "2026-08-14T14:09:03.827Z"
   },
   "preset:cleeng.mp3": {
     "tags": [
       "effects"
     ],
-    "volumeScale": 0.1
+    "volumeScale": 0.1,
+    "addedAt": "2026-08-14T14:16:09.583Z"
   },
   "preset:goofy.mp3": {
     "tags": [
       "voice"
-    ]
+    ],
+    "addedAt": "2026-08-14T14:10:50.823Z"
   },
   "preset:romig.mp3": {
     "tags": [
       "voice",
       "meme"
-    ]
+    ],
+    "addedAt": "2026-08-27T08:52:56.151Z"
   },
   "preset:wait-a-minute-who-are-you.mp3": {
     "tags": [
       "meme"
     ],
     "trimStartSec": 2.6,
-    "trimEndSec": 0.3
+    "trimEndSec": 0.3,
+    "addedAt": "2026-08-27T09:00:27.420Z"
   }
 }

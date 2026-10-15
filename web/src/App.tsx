@@ -48,6 +48,16 @@ function loadSort(): { key: SortKey; dir: SortDir } {
   return { key: "title", dir: "asc" };
 }
 
+function formatAdded(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 function favoriteStorageKey(username: string): string {
   return `carnival.favorites.${username}`;
 }
@@ -375,11 +385,20 @@ export default function App() {
       return true;
     });
     const dir = sortDir === "asc" ? 1 : -1;
+    const addedMs = (sound: Sound) => {
+      const ms = Date.parse(sound.createdAt);
+      return Number.isFinite(ms) ? ms : 0;
+    };
     return filtered.sort((a, b) => {
+      const byName = a.name.localeCompare(b.name, undefined, {
+        sensitivity: "base",
+        numeric: true,
+      });
       if (sortKey === "added") {
-        return a.createdAt.localeCompare(b.createdAt) * dir;
+        const byDate = addedMs(a) - addedMs(b);
+        return (byDate === 0 ? byName : byDate) * dir;
       }
-      return a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) * dir;
+      return byName * dir;
     });
   }, [sounds, sourceTab, activeTag, nameQuery, favoriteSet, sortKey, sortDir]);
 
@@ -1507,11 +1526,8 @@ export default function App() {
   const sonosLive = !publicBoard && rooms.length > 0;
   const playbackActive =
     nowPlaying?.state === "playing" || nowPlaying?.state === "transitioning";
-  const playbackIdle =
-    !playbackActive &&
-    nowPlaying?.state !== "paused" &&
-    !nowPlaying?.title &&
-    !nowPlaying?.uri;
+  // "Nothing playing" is the empty title shown when Spotify is disconnected.
+  const trackLoaded = Boolean(nowPlaying?.title?.trim());
 
   const statusText =
     status.kind === "sending"
@@ -1658,31 +1674,19 @@ export default function App() {
                   : ""}
               </p>
               <div className="transport">
-                {!playbackIdle &&
-                  (playbackActive ? (
-                    <button
-                      type="button"
-                      className="transport-btn"
-                      disabled={transportBusy || ducking}
-                      onClick={() => void onTransport("toggle")}
-                      aria-label="Pause"
-                      title="Pause"
-                    >
-                      Pause
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="transport-btn"
-                      disabled={transportBusy || ducking}
-                      onClick={() => void onTransport("toggle")}
-                      aria-label="Play"
-                      title="Play"
-                    >
-                      Play
-                    </button>
-                  ))}
-                {playbackActive && (
+                {trackLoaded && (
+                  <button
+                    type="button"
+                    className="transport-btn"
+                    disabled={transportBusy || ducking}
+                    onClick={() => void onTransport("toggle")}
+                    aria-label={playbackActive ? "Pause" : "Play"}
+                    title={playbackActive ? "Pause" : "Play"}
+                  >
+                    {playbackActive ? "Pause" : "Play"}
+                  </button>
+                )}
+                {trackLoaded && (
                   <button
                     type="button"
                     className="transport-btn"
@@ -1793,7 +1797,11 @@ export default function App() {
                   Sort
                   <select
                     value={sortKey}
-                    onChange={(e) => setSortKey(e.target.value as SortKey)}
+                    onChange={(e) => {
+                      const next = e.target.value as SortKey;
+                      setSortKey(next);
+                      setSortDir(next === "added" ? "desc" : "asc");
+                    }}
                   >
                     <option value="title">Title</option>
                     <option value="added">Last added</option>
@@ -1806,9 +1814,13 @@ export default function App() {
                     setSortDir((dir) => (dir === "asc" ? "desc" : "asc"))
                   }
                   aria-label={
-                    sortDir === "asc"
-                      ? "Sorted ascending. Switch to descending."
-                      : "Sorted descending. Switch to ascending."
+                    sortKey === "title"
+                      ? sortDir === "asc"
+                        ? "Title, A to Z. Switch to Z to A."
+                        : "Title, Z to A. Switch to A to Z."
+                      : sortDir === "desc"
+                        ? "Last added, newest first. Switch to oldest first."
+                        : "Last added, oldest first. Switch to newest first."
                   }
                 >
                   {sortKey === "title"
@@ -2181,9 +2193,10 @@ export default function App() {
                             </button>
                           )}
                           <span className="pad-menu-meta">
-                            {sound.source === "upload"
-                              ? "Uploaded"
-                              : "Presaved"}
+                            {sound.source === "upload" ? "Uploaded" : "Presaved"}
+                            {formatAdded(sound.createdAt)
+                              ? ` · ${formatAdded(sound.createdAt)}`
+                              : ""}
                           </span>
                         </div>
                       )}
@@ -2220,7 +2233,16 @@ export default function App() {
                     />
                     <span className="pad-button-shadow" aria-hidden />
                   </div>
-                  <span className="pad-name">{sound.name}</span>
+                  <span
+                    className="pad-name"
+                    title={
+                      formatAdded(sound.createdAt)
+                        ? `Added ${formatAdded(sound.createdAt)}`
+                        : undefined
+                    }
+                  >
+                    {sound.name}
+                  </span>
                   <span
                     className={`pad-live${activeId === sound.id || previewId === sound.id ? " show" : ""}`}
                     aria-hidden={
