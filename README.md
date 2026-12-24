@@ -1,5 +1,7 @@
 # Sonos Carnival Soundboard
 
+Link to sounds: https://www.myinstants.com/en/index/nl/
+
 Overlay horn / carnival / custom clips on Sonos while Spotify (or anything else) keeps playing via the normal Sonos app.
 
 Clips use Sonos **AUDIO_CLIP** on the LAN — music ducks during the blast, then continues. This does **not** replace the main source (unlike a normal “play this URL”).
